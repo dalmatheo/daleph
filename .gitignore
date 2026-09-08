@@ -1,0 +1,17 @@
+# Rust / Cargo build outputs
+/target/
+
+# Arch Linux makepkg artifacts
+/pkg/
+/src/
+packaging/*/pkg/
+packaging/*/src/
+packaging/*/*.pkg.tar*
+*.pkg.tar
+*.pkg.tar.*
+
+# Editor / OS temp files
+*.swp
+*.swo
+*~
+.DS_Store
