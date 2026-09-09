@@ -1,0 +1,10 @@
+{
+  "colors": {
+    "background": "#11111bff",
+    "foreground": "#cdd6f4",
+    "accent": "#89b4fa",
+    "muted": "#313244"
+  },
+  "opacity": { "background": 0.96, "foreground": 1.0 },
+  "metrics": { "icon_size": 23.0 }
+}
