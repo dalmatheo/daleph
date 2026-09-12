@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
-members = []
+members = [
+    "crates/daleph-theme",
+]
 
 # Shared dependency versions across workspace crates and binaries.
 [workspace.package]
@@ -29,6 +31,9 @@ clap = { version = "4", features = ["derive"] }
 
 # --- misc ---
 thiserror = "1"
+
+# Prefer internal crates by path so binaries build against the in-tree source.
+daleph-theme = { path = "crates/daleph-theme" }
 
 [profile.release]
 # Fast incremental release builds with lld (see .cargo/config.toml).
