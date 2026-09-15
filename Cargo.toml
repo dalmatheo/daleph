@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/daleph-theme",
+    "crates/daleph-hyprland",
 ]
 
 # Shared dependency versions across workspace crates and binaries.
@@ -34,6 +35,7 @@ thiserror = "1"
 
 # Prefer internal crates by path so binaries build against the in-tree source.
 daleph-theme = { path = "crates/daleph-theme" }
+daleph-hyprland = { path = "crates/daleph-hyprland" }
 
 [profile.release]
 # Fast incremental release builds with lld (see .cargo/config.toml).
