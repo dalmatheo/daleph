@@ -48,3 +48,4 @@ strip = "symbols"
 
 [patch.crates-io]
 softbuffer = { path = "vendor/softbuffer" }
+system-tray = { path = "vendor/system-tray" }
