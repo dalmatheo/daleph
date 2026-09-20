@@ -50,3 +50,4 @@ strip = "symbols"
 softbuffer = { path = "vendor/softbuffer" }
 system-tray = { path = "vendor/system-tray" }
 layershellev = { path = "vendor/layershellev" }
+iced_layershell = { path = "vendor/iced_layershell" }
