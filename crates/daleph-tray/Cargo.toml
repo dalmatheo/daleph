@@ -1,0 +1,12 @@
+[package]
+name = "daleph-tray"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "StatusNotifierItem system tray host library for Daleph."
+
+[dependencies]
+tokio = { version = "1", features = ["rt", "sync", "macros", "time"] }
+system-tray = "0.8"
+freedesktop-icons = "0.4"
