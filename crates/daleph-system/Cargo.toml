@@ -1,0 +1,14 @@
+[package]
+name = "daleph-system"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "System control backends for Daleph (BlueZ, PipeWire audio, logind brightness, sysfs battery, notifications, power)."
+
+[dependencies]
+tokio = { version = "1", features = ["rt", "sync", "time", "macros", "process", "io-util"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+futures-lite = "2"
+serde.workspace = true
+serde_json.workspace = true
