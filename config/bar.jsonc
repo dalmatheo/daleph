@@ -1,0 +1,15 @@
+{
+  "left": ["workspaces"],
+  "center": ["clock"],
+  // "system" opens the Control Center (Wi-Fi, Bluetooth, Audio, Brightness, Power).
+  // "tray": left click activates, right click opens menu, middle click secondary.
+  "right": ["system", "tray"],
+
+  // First day of the week in the calendar: "auto" (follow the system
+  // locale), "monday" or "sunday".
+  "week_start": "auto",
+
+  // Delay (in milliseconds) before floating notification toasts disappear.
+  // Set to 0 to keep toasts visible until manually dismissed.
+  "notification_timeout_ms": 5000
+}

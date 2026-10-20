@@ -6,6 +6,7 @@ members = [
     "crates/daleph-tray",
     "crates/daleph-wifi",
     "crates/daleph-system",
+    "bins/daleph-bar",
 ]
 
 # Shared dependency versions across workspace crates and binaries.

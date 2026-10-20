@@ -1,0 +1,25 @@
+[package]
+name = "daleph-bar"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Daleph Wayland/Hyprland status bar, Control Center, and notification daemon."
+
+[dependencies]
+daleph-theme.workspace = true
+daleph-tray.workspace = true
+daleph-wifi.workspace = true
+daleph-system.workspace = true
+daleph-hyprland.workspace = true
+
+tokio.workspace = true
+serde.workspace = true
+json5.workspace = true
+clap.workspace = true
+
+iced.workspace = true
+iced_layershell.workspace = true
+tokio-stream.workspace = true
+futures.workspace = true
+libc = "0.2.191"
