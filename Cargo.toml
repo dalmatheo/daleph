@@ -11,7 +11,7 @@ members = [
 
 # Shared dependency versions across workspace crates and binaries.
 [workspace.package]
-version = "0.0.1"
+version = "0.0.2"
 edition = "2021"
 license = "MIT"
 authors = ["dalmatheo"]
@@ -58,3 +58,4 @@ softbuffer = { path = "vendor/softbuffer" }
 system-tray = { path = "vendor/system-tray" }
 layershellev = { path = "vendor/layershellev" }
 iced_layershell = { path = "vendor/iced_layershell" }
+iced_tiny_skia = { path = "vendor/iced_tiny_skia" }
