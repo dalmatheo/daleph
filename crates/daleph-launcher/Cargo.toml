@@ -1,0 +1,15 @@
+[package]
+name = "daleph-launcher-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Core application launcher library for Daleph (fuzzy search, calculator, cliphist, web search, wallpapers, custom extensions)."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+json5.workspace = true
+freedesktop-icons = "0.4"
+dirs = "5"
+image = { version = "0.24", default-features = false, features = ["png", "jpeg", "gif"] }
