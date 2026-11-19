@@ -6,6 +6,7 @@ members = [
     "crates/daleph-tray",
     "crates/daleph-wifi",
     "crates/daleph-system",
+    "crates/daleph-launcher",
     "bins/daleph-bar",
 ]
 
@@ -43,6 +44,7 @@ daleph-hyprland = { path = "crates/daleph-hyprland" }
 daleph-tray = { path = "crates/daleph-tray" }
 daleph-wifi = { path = "crates/daleph-wifi" }
 daleph-system = { path = "crates/daleph-system" }
+daleph-launcher-core = { path = "crates/daleph-launcher" }
 
 [profile.release]
 # Fast incremental release builds with lld (see .cargo/config.toml).
