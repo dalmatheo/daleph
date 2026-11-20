@@ -8,6 +8,7 @@ members = [
     "crates/daleph-system",
     "crates/daleph-launcher",
     "bins/daleph-bar",
+    "bins/daleph-launcher",
 ]
 
 # Shared dependency versions across workspace crates and binaries.

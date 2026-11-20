@@ -1,0 +1,38 @@
+// Daleph Launcher configuration (`~/.config/daleph/launcher.jsonc`).
+// Follows your `~/.config/daleph/theme.jsonc` automatically.
+{
+  // Built-in tabs/extensions (enabled by default, switchable with Alt+1..5 or Tab):
+  "enable_calculator": true,
+  "enable_clipboard": true,
+  "enable_web_search": true,
+  "enable_wallpapers": true,
+
+  // Prefix triggers in "All" mode:
+  // - Calculator also runs inline automatically on math expressions like `2 + 2` or `sqrt(144)`.
+  // - Web search also triggers on `? <query>`.
+  "calc_prefix": "=",
+  "clipboard_prefix": "cb",
+  "web_prefix": "w",
+  "wallpaper_prefix": "wp",
+
+  // Wallpaper picker & `awww` transition settings:
+  "wallpaper_dir": "~/Pictures/Wallpapers",
+  "wallpaper_transition_type": "fade",
+  "wallpaper_transition_duration": 1.0,
+
+  "max_results": 32,
+
+  // Customizable search engines for the Web Search tab (default: Google, DuckDuckGo,
+  // YouTube, Wikipedia, GitHub, Arch Wiki). Inside the Web tab, type a shortcut
+  // like `yt lo-fi` or `aw hyprland` to search a specific engine directly.
+  // "web_engines": [
+  //   { "name": "Google", "shortcut": "g", "url": "https://www.google.com/search?q={query}" },
+  //   { "name": "DuckDuckGo", "shortcut": "ddg", "url": "https://duckduckgo.com/?q={query}" }
+  // ],
+
+  // Optional custom script/command extensions (appear as Alt+6, Alt+7, ...).
+  // Placeholders in `exec_command`: `{query}`, `{title}`, `{value}`.
+  // If `list_command` is set, its stdout lines (`title[\tsubtitle[\tvalue]]`)
+  // are fuzzy-filtered live.
+  "extensions": []
+}
