@@ -1,0 +1,15 @@
+[package]
+name = "daleph-greeter-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Headless core library for the Daleph greetd Wayland greeter (IPC, sessions, users, keyboard layouts, backgrounds)."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+json5.workspace = true
+tokio.workspace = true
+dirs = "5"
+image = { version = "0.24", default-features = false, features = ["png", "jpeg", "gif"] }
