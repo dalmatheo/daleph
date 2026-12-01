@@ -10,6 +10,7 @@ members = [
     "crates/daleph-greeter",
     "bins/daleph-bar",
     "bins/daleph-launcher",
+    "bins/daleph-greeter",
 ]
 
 # Shared dependency versions across workspace crates and binaries.
@@ -58,9 +59,11 @@ incremental = true
 panic = "abort"
 strip = "symbols"
 
+# softbuffer: use ARGB8888 buffers on Wayland for transparent rounded surfaces.
+# iced_tiny_skia: fix text alignment offsets, clip masks, and partial-damage rects.
 [patch.crates-io]
 softbuffer = { path = "vendor/softbuffer" }
 system-tray = { path = "vendor/system-tray" }
-layershellev = { path = "vendor/layershellev" }
 iced_layershell = { path = "vendor/iced_layershell" }
+layershellev = { path = "vendor/layershellev" }
 iced_tiny_skia = { path = "vendor/iced_tiny_skia" }

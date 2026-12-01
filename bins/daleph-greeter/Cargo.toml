@@ -1,0 +1,18 @@
+[package]
+name = "daleph-greeter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Daleph Wayland/Hyprland greeter for greetd."
+
+[dependencies]
+daleph-theme.workspace = true
+daleph-greeter-core.workspace = true
+
+tokio.workspace = true
+clap.workspace = true
+iced.workspace = true
+iced_layershell.workspace = true
+futures.workspace = true
+libc = "0.2.191"
