@@ -7,13 +7,14 @@ members = [
     "crates/daleph-wifi",
     "crates/daleph-system",
     "crates/daleph-launcher",
+    "crates/daleph-greeter",
     "bins/daleph-bar",
     "bins/daleph-launcher",
 ]
 
 # Shared dependency versions across workspace crates and binaries.
 [workspace.package]
-version = "0.0.2"
+version = "0.0.3"
 edition = "2021"
 license = "MIT"
 authors = ["dalmatheo"]
@@ -46,6 +47,7 @@ daleph-tray = { path = "crates/daleph-tray" }
 daleph-wifi = { path = "crates/daleph-wifi" }
 daleph-system = { path = "crates/daleph-system" }
 daleph-launcher-core = { path = "crates/daleph-launcher" }
+daleph-greeter-core = { path = "crates/daleph-greeter" }
 
 [profile.release]
 # Fast incremental release builds with lld (see .cargo/config.toml).
