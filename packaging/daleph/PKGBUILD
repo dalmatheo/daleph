@@ -1,0 +1,83 @@
+pkgbase=daleph
+pkgname=('daleph' 'daleph-bar' 'daleph-launcher' 'daleph-greeter')
+pkgver=0.0.3
+pkgrel=1
+arch=('x86_64')
+license=('MIT')
+makedepends=('cargo' 'clang' 'lld')
+options=('!debug' '!lto')
+source=()
+
+build() {
+  local repo_root
+  repo_root="$(cd "$startdir/../.." && pwd)"
+  cd "$repo_root"
+  unset RUSTFLAGS
+  cargo build --release --locked --bins
+}
+
+package_daleph() {
+  pkgdesc="Daleph Wayland/Hyprland desktop shell suite (meta-package)"
+  arch=('any')
+  depends=(
+    "daleph-bar=$pkgver-$pkgrel"
+    "daleph-launcher=$pkgver-$pkgrel"
+    "daleph-greeter=$pkgver-$pkgrel"
+  )
+}
+
+package_daleph-bar() {
+  pkgdesc="Daleph Wayland/Hyprland status bar, Control Center, and native notification daemon"
+  groups=('daleph')
+  optdepends=(
+    'networkmanager: Wi-Fi controls in Control Center'
+    'bluez: Bluetooth controls in Control Center'
+    'wireplumber: PipeWire audio mixer and device switching'
+    'curl: remote notification GIF/image previews'
+    'ffmpeg: animated GIF and WebP notification previews'
+  )
+
+  local repo_root
+  repo_root="$(cd "$startdir/../.." && pwd)"
+  cd "$repo_root"
+  install -Dm755 "target/release/daleph-bar" "$pkgdir/usr/bin/daleph-bar"
+  install -Dm644 "config/bar.jsonc" "$pkgdir/usr/share/doc/daleph-bar/examples/bar.jsonc"
+  install -Dm644 "config/theme.json" "$pkgdir/usr/share/doc/daleph-bar/examples/theme.json"
+}
+
+package_daleph-launcher() {
+  pkgdesc="Daleph themed Wayland application launcher with calculator, clipboard history, web search, and wallpaper picker"
+  groups=('daleph')
+  optdepends=(
+    'cliphist: built-in clipboard history extension'
+    'wl-clipboard: copying calculator and clipboard entries'
+    'xdg-utils: opening web search URLs'
+    'awww: wallpaper picker and per-monitor randomizer'
+  )
+
+  local repo_root
+  repo_root="$(cd "$startdir/../.." && pwd)"
+  cd "$repo_root"
+  install -Dm755 "target/release/daleph-launcher" "$pkgdir/usr/bin/daleph-launcher"
+  install -Dm644 "config/launcher.jsonc" "$pkgdir/usr/share/doc/daleph-launcher/examples/launcher.jsonc"
+}
+
+package_daleph-greeter() {
+  pkgdesc="Daleph themed Wayland greeter for greetd with keyboard layout and background controls"
+  groups=('daleph')
+  optdepends=(
+    'greetd: login daemon managing Wayland greeter and user sessions'
+    'hyprland: Wayland compositor running the greeter screen'
+    'ffmpeg: WebP background image decoding'
+  )
+
+  local repo_root
+  repo_root="$(cd "$startdir/../.." && pwd)"
+  cd "$repo_root"
+  install -Dm755 "target/release/daleph-greeter" "$pkgdir/usr/bin/daleph-greeter"
+  install -Dm644 "config/greeter.jsonc" "$pkgdir/usr/share/doc/daleph-greeter/examples/greeter.jsonc"
+  install -Dm644 "config/greetd/config.toml" "$pkgdir/usr/share/doc/daleph-greeter/examples/greetd-config.toml"
+  install -Dm644 "config/greetd/hyprland-greeter.lua" "$pkgdir/usr/share/doc/daleph-greeter/examples/hyprland-greeter.lua"
+  install -Dm644 "config/greetd/hyprland-greeter.conf" "$pkgdir/usr/share/doc/daleph-greeter/examples/hyprland-greeter.conf"
+  install -Dm755 "config/greetd/daleph-greeter-setup.sh" "$pkgdir/usr/share/doc/daleph-greeter/daleph-greeter-setup.sh"
+}
