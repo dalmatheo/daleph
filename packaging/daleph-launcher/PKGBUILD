@@ -1,0 +1,32 @@
+pkgname=daleph-launcher
+pkgver=0.0.3
+pkgrel=1
+pkgdesc="Daleph themed Wayland application launcher with calculator, clipboard history, web search, and wallpaper picker"
+arch=('x86_64')
+license=('MIT')
+groups=('daleph')
+makedepends=('cargo' 'clang' 'lld')
+optdepends=(
+  'cliphist: built-in clipboard history extension'
+  'wl-clipboard: copying calculator and clipboard entries'
+  'xdg-utils: opening web search URLs'
+  'awww: wallpaper picker and per-monitor randomizer'
+)
+options=('!debug' '!lto')
+source=()
+
+build() {
+  local repo_root
+  repo_root="$(cd "$startdir/../.." && pwd)"
+  cd "$repo_root"
+  unset RUSTFLAGS
+  cargo build --release --locked -p daleph-launcher
+}
+
+package() {
+  local repo_root
+  repo_root="$(cd "$startdir/../.." && pwd)"
+  cd "$repo_root"
+  install -Dm755 "target/release/daleph-launcher" "$pkgdir/usr/bin/daleph-launcher"
+  install -Dm644 "config/launcher.jsonc" "$pkgdir/usr/share/doc/daleph-launcher/examples/launcher.jsonc"
+}

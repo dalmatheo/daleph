@@ -1,0 +1,35 @@
+pkgname=daleph-bar
+pkgver=0.0.3
+pkgrel=1
+pkgdesc="Daleph Wayland/Hyprland status bar, Control Center, and native notification daemon"
+arch=('x86_64')
+license=('MIT')
+groups=('daleph')
+makedepends=('cargo' 'clang' 'lld')
+optdepends=(
+  'networkmanager: Wi-Fi controls in Control Center'
+  'bluez: Bluetooth controls in Control Center'
+  'wireplumber: PipeWire audio mixer and device switching'
+  'curl: remote notification GIF/image previews'
+  'ffmpeg: animated GIF and WebP notification previews'
+)
+options=('!debug' '!lto')
+source=()
+
+build() {
+  local repo_root
+  repo_root="$(cd "$startdir/../.." && pwd)"
+  cd "$repo_root"
+  # Arch /etc/makepkg.conf.d/rust.conf sets RUSTFLAGS, bypassing .cargo/config.toml (lld).
+  unset RUSTFLAGS
+  cargo build --release --locked -p daleph-bar
+}
+
+package() {
+  local repo_root
+  repo_root="$(cd "$startdir/../.." && pwd)"
+  cd "$repo_root"
+  install -Dm755 "target/release/daleph-bar" "$pkgdir/usr/bin/daleph-bar"
+  install -Dm644 "config/bar.jsonc" "$pkgdir/usr/share/doc/daleph-bar/examples/bar.jsonc"
+  install -Dm644 "config/theme.json" "$pkgdir/usr/share/doc/daleph-bar/examples/theme.json"
+}

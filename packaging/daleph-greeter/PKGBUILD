@@ -1,0 +1,35 @@
+pkgname=daleph-greeter
+pkgver=0.0.3
+pkgrel=1
+pkgdesc="Daleph themed Wayland greeter for greetd with keyboard layout and background controls"
+arch=('x86_64')
+license=('MIT')
+groups=('daleph')
+makedepends=('cargo' 'clang' 'lld')
+optdepends=(
+  'greetd: login daemon managing Wayland greeter and user sessions'
+  'hyprland: Wayland compositor running the greeter screen'
+  'ffmpeg: WebP background image decoding'
+)
+options=('!debug' '!lto')
+source=()
+
+build() {
+  local repo_root
+  repo_root="$(cd "$startdir/../.." && pwd)"
+  cd "$repo_root"
+  unset RUSTFLAGS
+  cargo build --release --locked -p daleph-greeter
+}
+
+package() {
+  local repo_root
+  repo_root="$(cd "$startdir/../.." && pwd)"
+  cd "$repo_root"
+  install -Dm755 "target/release/daleph-greeter" "$pkgdir/usr/bin/daleph-greeter"
+  install -Dm644 "config/greeter.jsonc" "$pkgdir/usr/share/doc/daleph-greeter/examples/greeter.jsonc"
+  install -Dm644 "config/greetd/config.toml" "$pkgdir/usr/share/doc/daleph-greeter/examples/greetd-config.toml"
+  install -Dm644 "config/greetd/hyprland-greeter.lua" "$pkgdir/usr/share/doc/daleph-greeter/examples/hyprland-greeter.lua"
+  install -Dm644 "config/greetd/hyprland-greeter.conf" "$pkgdir/usr/share/doc/daleph-greeter/examples/hyprland-greeter.conf"
+  install -Dm755 "config/greetd/daleph-greeter-setup.sh" "$pkgdir/usr/share/doc/daleph-greeter/daleph-greeter-setup.sh"
+}
