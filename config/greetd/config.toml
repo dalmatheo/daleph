@@ -1,0 +1,8 @@
+# /etc/greetd/config.toml for daleph-greeter under Hyprland.
+
+[terminal]
+vt = 1
+
+[default_session]
+command = "start-hyprland -- --config /etc/daleph/hyprland-greeter.lua"
+user = "greeter"

@@ -1,0 +1,27 @@
+// Daleph Greeter configuration (`/etc/daleph/greeter.jsonc` or `~/.config/daleph/greeter.jsonc`).
+// Follows `/etc/daleph/theme.json` (or `~/.config/daleph/theme.json`) automatically.
+{
+  // Path to a background image file or a directory of images
+  // (e.g. "/etc/daleph/backgrounds" or "/etc/daleph/background.png").
+  // Make sure the `greeter` user can read the path (chmod 644 / 755).
+  // When null, checks `/etc/daleph/backgrounds` and `/etc/daleph/background.*`,
+  // otherwise uses a theme-matched backdrop.
+  "background": null,
+
+  // Dark scrim opacity over the background image (0.0 = none, 0.85 = very dark).
+  "background_dim": 0.38,
+
+  // Optional override path to theme.json (defaults to `/etc/daleph/theme.json`).
+  "theme": null,
+
+  // Optional pre-selected username and session ID/name (null = remember last login).
+  "default_user": null,
+  "default_session": null,
+
+  // XKB keyboard layouts available on the login screen (e.g. ["fr", "us", "fr(bepo)"]).
+  // Empty list = auto-detect from `/etc/vconsole.conf` / `localectl` (plus `us` toggle).
+  "keyboard_layouts": [],
+
+  "clock_24h": true,
+  "show_power_actions": true
+}
