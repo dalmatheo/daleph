@@ -139,11 +139,18 @@ pub(super) fn avatar_style(p: Palette) -> container::Style {
     }
 }
 
-pub(super) fn input_box_style(p: Palette, focused: bool) -> container::Style {
+pub(super) fn input_box_style(p: Palette, focused: bool, error: bool) -> container::Style {
+    let border = if error {
+        p.danger
+    } else if focused {
+        p.accent
+    } else {
+        p.surface_border
+    };
     container::Style {
         background: Some(p.surface.into()),
         border: Border {
-            color: if focused { p.accent } else { p.surface_border },
+            color: border,
             width: 1.0,
             radius: p.radius.into(),
         },

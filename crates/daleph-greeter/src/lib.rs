@@ -4,7 +4,9 @@ pub mod hyprland_kb;
 pub mod ipc;
 pub mod keyboard;
 pub mod power;
+pub mod secret;
 pub mod sessions;
+pub mod state;
 #[cfg(test)]
 mod tests;
 pub mod users;
@@ -17,7 +19,7 @@ pub use hyprland_kb::{
 pub use ipc::{AuthMessageType, ErrorType, GreetdClient, Request, Response};
 pub use keyboard::{build_layout_list, detect_system_layout, KeyboardLayout};
 pub use power::{exit_compositor, run_power_action, PowerAction};
-pub use sessions::{
-    build_session_env, scan_sessions, shell_split_exec, GreeterState, SessionEntry, SessionType,
-};
+pub use secret::{zeroize_bytes, zeroize_string, SecretString};
+pub use sessions::{build_session_env, scan_sessions, shell_split_exec, SessionEntry, SessionType};
+pub use state::GreeterState;
 pub use users::{load_human_users, parse_passwd, UserEntry};

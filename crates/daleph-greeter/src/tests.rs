@@ -5,6 +5,7 @@ use crate::keyboard::{
     build_layout_list, keymap_to_xkb, parse_localectl_status, parse_vconsole_conf, parse_xorg_conf,
     KeyboardLayout,
 };
+use crate::secret::{zeroize_string, SecretString};
 use crate::sessions::{
     build_session_env, parse_session_desktop, shell_split_exec, GreeterState, SessionType,
 };
@@ -122,13 +123,36 @@ fn parses_sessions_env_shell_tokens_and_state() {
 
     let dir = temp_dir("state");
     let state_path = dir.join("state.json");
-    let st = GreeterState {
-        last_user: Some("alice".into()),
-        last_session: Some("Hyprland".into()),
-    };
+    let mut st = GreeterState::default();
+    st.record_login("alice", "Hyprland");
+    st.record_login("bob", "Sway");
     st.save(&state_path);
-    assert_eq!(GreeterState::load(&state_path), st);
+    let loaded = GreeterState::load(&state_path);
+    assert_eq!(loaded, st);
+    assert_eq!(loaded.session_for_user("alice"), Some("Hyprland"));
+    assert_eq!(loaded.session_for_user("bob"), Some("Sway"));
+    assert_eq!(loaded.session_for_user("carol"), Some("Sway"));
+
+    let legacy: GreeterState =
+        serde_json::from_str(r#"{"last_user":"alice","last_session":"Hyprland"}"#).expect("legacy");
+    assert_eq!(legacy.session_for_user("alice"), Some("Hyprland"));
+    assert!(legacy.user_sessions.is_empty());
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn zeroizes_secret_strings_and_redacts_debug() {
+    let mut raw = String::from("hunter2");
+    zeroize_string(&mut raw);
+    assert!(raw.is_empty());
+
+    let mut secret = SecretString::new("topsecret".into());
+    assert_eq!(format!("{secret:?}"), "[REDACTED]");
+    assert_eq!(secret.as_str(), "topsecret");
+    secret.replace("nextpass".into());
+    let taken = secret.take();
+    assert!(secret.is_empty());
+    assert_eq!(taken.as_str(), "nextpass");
 }
 
 #[test]

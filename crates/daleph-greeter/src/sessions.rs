@@ -1,7 +1,7 @@
-use serde::{Deserialize, Serialize};
+pub use crate::state::GreeterState;
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionType {
@@ -32,46 +32,6 @@ pub struct SessionEntry {
     pub exec: String,
     pub desktop_names: Option<String>,
     pub session_type: SessionType,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(default)]
-pub struct GreeterState {
-    pub last_user: Option<String>,
-    pub last_session: Option<String>,
-}
-
-impl GreeterState {
-    pub fn resolve_path(configured: Option<&str>) -> PathBuf {
-        if let Some(raw) = configured.map(str::trim).filter(|s| !s.is_empty()) {
-            return crate::config::resolve_path_str(raw);
-        }
-        let sys_cache = PathBuf::from("/var/cache/daleph-greeter");
-        if sys_cache.is_dir() {
-            return sys_cache.join("state.json");
-        }
-        dirs::cache_dir()
-            .unwrap_or_else(|| PathBuf::from("/tmp"))
-            .join("daleph-greeter")
-            .join("state.json")
-    }
-
-    pub fn load(path: &Path) -> Self {
-        let Ok(raw) = fs::read_to_string(path) else {
-            return Self::default();
-        };
-        serde_json::from_str(&raw).unwrap_or_default()
-    }
-
-    pub fn save(&self, path: &Path) {
-        let Some(parent) = path.parent() else {
-            return;
-        };
-        let _ = fs::create_dir_all(parent);
-        if let Ok(json) = serde_json::to_string_pretty(self) {
-            let _ = fs::write(path, json);
-        }
-    }
 }
 
 pub fn scan_sessions(dirs: &[String]) -> Vec<SessionEntry> {

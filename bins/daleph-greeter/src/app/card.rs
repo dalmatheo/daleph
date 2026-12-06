@@ -1,9 +1,10 @@
+use super::card_status::banner_box;
 use super::icons::{icon_chevron_left, icon_chevron_right, icon_eye, icon_lock, icon_user, tinted};
 use super::messages::Message;
 use super::state::GreeterApp;
 use super::styles::{
-    avatar_style, banner_style, card_style, font_medium, font_semibold, input_box_style,
-    pill_style, primary_button_style, transparent_input_style, Palette,
+    avatar_style, card_style, font_medium, font_semibold, input_box_style, pill_style,
+    transparent_input_style, Palette,
 };
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{button, column, container, row, text, text_input};
@@ -101,7 +102,7 @@ impl GreeterApp {
         container(r)
             .width(Length::Fill)
             .padding([0.0, p.px(10.0)])
-            .style(move |_| input_box_style(p, false))
+            .style(move |_| input_box_style(p, false, false))
             .into()
     }
 
@@ -116,7 +117,7 @@ impl GreeterApp {
 
     fn password_field_view(&self, p: Palette) -> Element<'_, Message> {
         let (prompt, is_secret) = self.password_prompt_and_secret();
-        let input = text_input(prompt, &self.password_input)
+        let input = text_input(prompt, self.password_input.as_str())
             .id(self.ids.password.clone())
             .secure(is_secret)
             .on_input(Message::PasswordChanged)
@@ -127,6 +128,7 @@ impl GreeterApp {
             .style(move |_, _| transparent_input_style(p));
 
         let eye = eye_toggle_button(self.password_visible, p);
+        let is_err = self.banner_is_error;
 
         container(
             row![tinted(icon_lock(), p.px(16.0), p.accent), input, eye]
@@ -135,45 +137,8 @@ impl GreeterApp {
         )
         .width(Length::Fill)
         .padding([0.0, p.px(10.0)])
-        .style(move |_| input_box_style(p, true))
+        .style(move |_| input_box_style(p, true, is_err))
         .into()
-    }
-
-    fn sign_in_button(&self, p: Palette) -> Element<'_, Message> {
-        let busy = self.auth_stage.is_busy();
-        let label = match &self.auth_stage {
-            super::auth::AuthStage::Authenticating => "Authenticating...",
-            super::auth::AuthStage::Starting => "Starting session...",
-            _ => "Sign In",
-        };
-        let btn = button(
-            text(label)
-                .size(p.px(14.0))
-                .font(font_semibold())
-                .width(Length::Fill)
-                .align_x(Horizontal::Center),
-        )
-        .width(Length::Fill)
-        .padding([p.px(10.0), p.px(14.0)])
-        .style(move |_, status| primary_button_style(p, busy, status));
-
-        if busy {
-            btn.into()
-        } else {
-            btn.on_press(Message::Submit).into()
-        }
-    }
-
-    fn card_hints(&self, p: Palette) -> Element<'_, Message> {
-        let mut hints = String::from("Enter Sign In  ·  F2 Layout  ·  F3 Session");
-        if self.bg_plan.has_multiple() {
-            hints.push_str("  ·  F5 Wallpaper");
-        }
-        text(hints)
-            .size(p.px(10.5))
-            .color(p.muted_fg)
-            .align_x(Horizontal::Center)
-            .into()
     }
 }
 
@@ -225,14 +190,5 @@ fn eye_toggle_button<'a>(visible: bool, p: Palette) -> Element<'a, Message> {
         .padding(p.px(4.0))
         .on_press(Message::TogglePasswordVisible)
         .style(move |_, status| pill_style(p, false, status))
-        .into()
-}
-
-fn banner_box<'a>(msg: &'a str, is_error: bool, p: Palette) -> Element<'a, Message> {
-    let color = if is_error { p.danger } else { p.accent };
-    container(text(msg).size(p.px(12.0)).color(color))
-        .width(Length::Fill)
-        .padding([p.px(8.0), p.px(10.0)])
-        .style(move |_| banner_style(p, is_error))
         .into()
 }

@@ -15,6 +15,7 @@ pub enum ShortcutAction {
 #[derive(Debug, Clone)]
 pub enum Message {
     Tick,
+    LockoutTick,
     UsernameChanged(String),
     SelectUser(String),
     CycleUser(isize),

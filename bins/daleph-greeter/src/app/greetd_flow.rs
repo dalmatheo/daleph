@@ -1,7 +1,7 @@
 use super::auth::{AuthResult, GreetdHandle};
 use daleph_greeter_core::{
     build_session_env, shell_split_exec, AuthMessageType, ErrorType, GreetdClient, Response,
-    SessionEntry,
+    SecretString, SessionEntry,
 };
 use std::collections::HashMap;
 
@@ -14,7 +14,7 @@ pub(super) async fn run_greetd_flow(
     handle: GreetdHandle,
     responding: bool,
     username: String,
-    password: String,
+    password: SecretString,
     session: SessionEntry,
     extra: HashMap<String, String>,
 ) -> Result<AuthResult, String> {
@@ -45,7 +45,7 @@ struct FlowContext<'a> {
     username: &'a str,
     session: &'a SessionEntry,
     extra: &'a HashMap<String, String>,
-    pending_input: Option<String>,
+    pending_input: Option<SecretString>,
     pam_note: Option<String>,
 }
 
@@ -53,7 +53,7 @@ async fn drive_steps(
     client: &mut GreetdClient,
     responding: bool,
     username: String,
-    password: String,
+    password: SecretString,
     session: &SessionEntry,
     extra: &HashMap<String, String>,
 ) -> Result<AuthResult, String> {
@@ -122,10 +122,10 @@ async fn initial_reply(
     client: &mut GreetdClient,
     responding: bool,
     username: &str,
-    pending_input: &mut Option<String>,
+    pending_input: &mut Option<SecretString>,
 ) -> Result<Response, String> {
     if responding {
-        client.post_auth_response(pending_input.take()).await
+        client.post_auth_secret(pending_input.take()).await
     } else {
         client.create_session(username.to_string()).await
     }
@@ -135,14 +135,14 @@ async fn handle_auth_msg(
     client: &mut GreetdClient,
     kind: AuthMessageType,
     msg: String,
-    pending_input: &mut Option<String>,
+    pending_input: &mut Option<SecretString>,
     pam_note: &mut Option<String>,
 ) -> Result<StepNext, String> {
     match kind {
         AuthMessageType::Secret | AuthMessageType::Visible => {
             if let Some(secret) = pending_input.take() {
                 Ok(StepNext::Reply(
-                    client.post_auth_response(Some(secret)).await?,
+                    client.post_auth_secret(Some(secret)).await?,
                 ))
             } else {
                 Ok(StepNext::Prompt(AuthResult::Prompt {

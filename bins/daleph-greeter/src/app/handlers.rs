@@ -1,14 +1,14 @@
 use super::clock::current_clock;
 use super::messages::{Message, ShortcutAction};
 use super::state::GreeterApp;
+use super::streams::{lockout_tick_stream, map_key_shortcut, minute_stream};
 use daleph_greeter_core::{
     decode_background_rgba, run_power_action, switch_hyprland_layout, PowerAction,
 };
-use iced::keyboard::{self, key::Named, Key};
 use iced::widget::{image, text_input};
 use iced::{Subscription, Task};
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Instant;
 
 pub(super) fn spawn_decode_bg(path: PathBuf) -> Task<Message> {
     Task::perform(
@@ -29,6 +29,7 @@ impl GreeterApp {
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Tick => self.on_tick(),
+            Message::LockoutTick => self.on_lockout_tick(),
             Message::UsernameChanged(v) => self.on_username_changed(v),
             Message::SelectUser(name) => self.on_select_user(name),
             Message::CycleUser(delta) => self.cycle_user(delta),
@@ -58,10 +59,14 @@ impl GreeterApp {
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
-        Subscription::batch([
+        let mut subs = vec![
             iced::Subscription::run(minute_stream),
             iced::keyboard::on_key_press(map_key_shortcut),
-        ])
+        ];
+        if self.lockout_until.is_some() {
+            subs.push(iced::Subscription::run(lockout_tick_stream));
+        }
+        Subscription::batch(subs)
     }
 
     fn on_tick(&mut self) -> Task<Message> {
@@ -69,16 +74,39 @@ impl GreeterApp {
         Task::none()
     }
 
+    fn on_lockout_tick(&mut self) -> Task<Message> {
+        let Some(until) = self.lockout_until else {
+            return Task::none();
+        };
+        let now = Instant::now();
+        if now < until {
+            let ms = until.saturating_duration_since(now).as_millis();
+            self.lockout_remaining = ms.div_ceil(1000) as u64;
+            return Task::none();
+        }
+        self.lockout_until = None;
+        self.lockout_remaining = 0;
+        if let Some(b) = &mut self.banner {
+            if let Some((head, _)) = b.rsplit_once(", wait ") {
+                *b = format!("{head})");
+            }
+        }
+        text_input::focus(self.ids.password.clone())
+    }
+
     fn on_username_changed(&mut self, val: String) -> Task<Message> {
+        if self.username_input.trim() != val.trim() {
+            self.reset_auth_failures();
+            self.sync_session_for_user(&val);
+        }
         self.username_input = val;
         self.banner = None;
+        self.banner_is_error = false;
         Task::none()
     }
 
     fn on_select_user(&mut self, name: String) -> Task<Message> {
-        self.username_input = name;
-        self.custom_user_mode = false;
-        self.banner = None;
+        self.switch_active_user(name, false);
         text_input::focus(self.ids.password.clone())
     }
 
@@ -88,9 +116,8 @@ impl GreeterApp {
         }
         let len = self.users.len() as isize;
         self.user_idx = (self.user_idx as isize + delta).rem_euclid(len) as usize;
-        self.username_input = self.users[self.user_idx].username.clone();
-        self.custom_user_mode = false;
-        self.banner = None;
+        let name = self.users[self.user_idx].username.clone();
+        self.switch_active_user(name, false);
         text_input::focus(self.ids.password.clone())
     }
 
@@ -100,15 +127,27 @@ impl GreeterApp {
             return text_input::focus(self.ids.user.clone());
         }
         if let Some(user) = self.users.get(self.user_idx) {
-            self.username_input = user.username.clone();
+            let name = user.username.clone();
+            self.switch_active_user(name, false);
         }
         text_input::focus(self.ids.password.clone())
     }
 
+    fn switch_active_user(&mut self, name: String, custom_mode: bool) {
+        self.username_input = name.clone();
+        self.custom_user_mode = custom_mode;
+        self.password_input.clear();
+        self.banner = None;
+        self.banner_is_error = false;
+        self.reset_auth_failures();
+        self.sync_session_for_user(&name);
+    }
+
     fn on_password_changed(&mut self, val: String) -> Task<Message> {
-        self.password_input = val;
-        if self.banner_is_error {
+        self.password_input.replace(val);
+        if self.banner_is_error && !self.is_locked_out() {
             self.banner = None;
+            self.banner_is_error = false;
         }
         Task::none()
     }
@@ -194,34 +233,12 @@ impl GreeterApp {
             ShortcutAction::CycleBackground => self.cycle_background(),
             ShortcutAction::Escape => {
                 self.pending_power = None;
-                self.banner = None;
+                if !self.is_locked_out() {
+                    self.banner = None;
+                    self.banner_is_error = false;
+                }
                 Task::none()
             }
         }
     }
-}
-
-fn map_key_shortcut(key: Key, _mods: keyboard::Modifiers) -> Option<Message> {
-    match key {
-        Key::Named(Named::F2) => Some(Message::Shortcut(ShortcutAction::CycleLayout)),
-        Key::Named(Named::F3) => Some(Message::Shortcut(ShortcutAction::CycleSession)),
-        Key::Named(Named::F5) => Some(Message::Shortcut(ShortcutAction::CycleBackground)),
-        Key::Named(Named::Escape) => Some(Message::Shortcut(ShortcutAction::Escape)),
-        _ => None,
-    }
-}
-
-fn minute_stream() -> impl futures::Stream<Item = Message> {
-    futures::stream::unfold((), |()| async {
-        tokio::time::sleep(until_next_minute()).await;
-        Some((Message::Tick, ()))
-    })
-}
-
-fn until_next_minute() -> Duration {
-    let since_epoch = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    let into_min = since_epoch.as_millis() % 60_000;
-    Duration::from_millis(60_000 - into_min as u64 + 25)
 }

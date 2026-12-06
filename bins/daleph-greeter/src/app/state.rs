@@ -1,20 +1,23 @@
 use super::auth::{AuthStage, GreetdHandle};
+use super::boot::{
+    find_session_index, load_resolved_theme, pick_initial_session, pick_initial_user,
+};
 use super::clock::{current_clock, read_hostname, ClockDisplay};
 use super::handlers::spawn_decode_bg;
 use super::messages::Message;
 use super::styles::Palette;
-use daleph_greeter_core::config::{resolve_theme_path, GreeterConfig};
+use daleph_greeter_core::config::GreeterConfig;
 use daleph_greeter_core::{
     apply_layouts_to_hyprland, build_layout_list, detect_system_layout, load_human_users,
-    scan_sessions, BackgroundPlan, GreeterState, KeyboardLayout, PowerAction, SessionEntry,
-    UserEntry,
+    scan_sessions, BackgroundPlan, GreeterState, KeyboardLayout, PowerAction, SecretString,
+    SessionEntry, UserEntry,
 };
-use daleph_theme::ThemeConfig;
 use iced::widget::{image, text_input};
 use iced::Task;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::time::Instant;
 
 #[derive(Debug, Clone)]
 pub struct BootArgs {
@@ -44,11 +47,12 @@ pub struct GreeterApp {
     pub(super) palette: Palette,
     pub(super) config: GreeterConfig,
     pub(super) state_path: PathBuf,
+    pub(super) saved_state: GreeterState,
     pub(super) users: Vec<UserEntry>,
     pub(super) user_idx: usize,
     pub(super) custom_user_mode: bool,
     pub(super) username_input: String,
-    pub(super) password_input: String,
+    pub(super) password_input: SecretString,
     pub(super) password_visible: bool,
     pub(super) sessions: Vec<SessionEntry>,
     pub(super) session_idx: usize,
@@ -57,6 +61,9 @@ pub struct GreeterApp {
     pub(super) bg_plan: BackgroundPlan,
     pub(super) bg_cache: HashMap<PathBuf, image::Handle>,
     pub(super) auth_stage: AuthStage,
+    pub(super) failed_attempts: u32,
+    pub(super) lockout_until: Option<Instant>,
+    pub(super) lockout_remaining: u64,
     pub(super) banner: Option<String>,
     pub(super) banner_is_error: bool,
     pub(super) pending_power: Option<PowerAction>,
@@ -72,6 +79,7 @@ struct BootState {
     palette: Palette,
     config: GreeterConfig,
     state_path: PathBuf,
+    saved_state: GreeterState,
     users: Vec<UserEntry>,
     user_idx: usize,
     custom_user_mode: bool,
@@ -99,7 +107,7 @@ impl GreeterApp {
         let sessions = scan_sessions(&cfg.sessions_dirs);
         let (user_idx, username_input, custom_user_mode) =
             pick_initial_user(&args, &cfg, &saved, &users);
-        let session_idx = pick_initial_session(&cfg, &saved, &sessions);
+        let session_idx = pick_initial_session(&cfg, &saved, &username_input, &sessions);
         let layouts = build_layout_list(&cfg.keyboard_layouts, detect_system_layout());
         let bg_plan =
             BackgroundPlan::discover(args.background_path.as_deref(), cfg.background.as_deref());
@@ -107,6 +115,7 @@ impl GreeterApp {
             palette,
             config: cfg,
             state_path,
+            saved_state: saved,
             users,
             user_idx,
             custom_user_mode,
@@ -125,6 +134,7 @@ impl GreeterApp {
             palette: boot.palette,
             config: boot.config,
             state_path: boot.state_path,
+            saved_state: boot.saved_state,
             users: boot.users,
             user_idx: boot.user_idx,
             custom_user_mode: boot.custom_user_mode,
@@ -169,56 +179,30 @@ impl GreeterApp {
             self.primary_window.set(None);
         }
     }
-}
 
-fn load_resolved_theme(cli_theme: Option<&std::path::Path>, cfg: &GreeterConfig) -> ThemeConfig {
-    match resolve_theme_path(cli_theme, cfg) {
-        Some(path) => ThemeConfig::load_from(path),
-        None => ThemeConfig::load(),
-    }
-}
-
-fn pick_initial_user(
-    args: &BootArgs,
-    cfg: &GreeterConfig,
-    saved: &GreeterState,
-    users: &[UserEntry],
-) -> (usize, String, bool) {
-    let preferred = args
-        .initial_user
-        .as_deref()
-        .or(cfg.default_user.as_deref())
-        .or(saved.last_user.as_deref())
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-    if let Some(name) = preferred {
-        if let Some(idx) = users.iter().position(|u| u.username == name) {
-            return (idx, name.to_string(), false);
+    pub(super) fn sync_session_for_user(&mut self, username: &str) {
+        let trimmed = username.trim();
+        let target = self
+            .saved_state
+            .user_sessions
+            .get(trimmed)
+            .map(String::as_str)
+            .or(self.config.default_session.as_deref());
+        if let Some(name) = target {
+            if let Some(idx) = find_session_index(&self.sessions, name) {
+                self.session_idx = idx;
+            }
         }
-        return (0, name.to_string(), true);
     }
-    if let Some(first) = users.first() {
-        return (0, first.username.clone(), false);
-    }
-    (0, String::new(), true)
-}
 
-fn pick_initial_session(
-    cfg: &GreeterConfig,
-    saved: &GreeterState,
-    sessions: &[SessionEntry],
-) -> usize {
-    let preferred = cfg
-        .default_session
-        .as_deref()
-        .or(saved.last_session.as_deref())
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-    let Some(name) = preferred else {
-        return 0;
-    };
-    sessions
-        .iter()
-        .position(|s| s.id.eq_ignore_ascii_case(name) || s.name.eq_ignore_ascii_case(name))
-        .unwrap_or(0)
+    pub(super) fn is_locked_out(&self) -> bool {
+        self.lockout_until
+            .is_some_and(|until| Instant::now() < until)
+    }
+
+    pub(super) fn reset_auth_failures(&mut self) {
+        self.failed_attempts = 0;
+        self.lockout_until = None;
+        self.lockout_remaining = 0;
+    }
 }

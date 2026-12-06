@@ -1,3 +1,4 @@
+use crate::secret::{zeroize_bytes, zeroize_string, SecretString};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -77,11 +78,14 @@ impl GreetdClient {
     }
 
     pub async fn send(&mut self, req: &Request) -> Result<Response, String> {
-        let frame = encode_request(req)?;
-        self.stream
+        let mut frame = encode_request(req)?;
+        let write_res = self
+            .stream
             .write_all(&frame)
             .await
-            .map_err(|e| format!("greetd write failed: {e}"))?;
+            .map_err(|e| format!("greetd write failed: {e}"));
+        zeroize_bytes(&mut frame);
+        write_res?;
         self.read_response().await
     }
 
@@ -111,8 +115,23 @@ impl GreetdClient {
         &mut self,
         response: Option<String>,
     ) -> Result<Response, String> {
-        self.send(&Request::PostAuthMessageResponse { response })
-            .await
+        let mut req = Request::PostAuthMessageResponse { response };
+        let res = self.send(&req).await;
+        if let Request::PostAuthMessageResponse {
+            response: Some(ref mut s),
+        } = req
+        {
+            zeroize_string(s);
+        }
+        res
+    }
+
+    pub async fn post_auth_secret(
+        &mut self,
+        response: Option<SecretString>,
+    ) -> Result<Response, String> {
+        let raw = response.map(|s| s.into_inner_copy());
+        self.post_auth_response(raw).await
     }
 
     pub async fn start_session(
