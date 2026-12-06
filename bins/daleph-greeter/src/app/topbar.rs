@@ -80,9 +80,14 @@ impl GreeterApp {
     }
 
     fn right_bar_controls(&self, p: Palette) -> Element<'_, Message> {
-        let mut r = row![self.layout_pill(p)]
-            .spacing(p.px(8.0))
-            .align_y(Vertical::Center);
+        let mut r = row![].spacing(p.px(8.0)).align_y(Vertical::Center);
+        if self.locks.caps_lock {
+            r = r.push(lock_badge("CAPS", p));
+        }
+        if self.locks.num_lock {
+            r = r.push(lock_badge("NUM", p));
+        }
+        r = r.push(self.layout_pill(p));
         if self.config.show_power_actions {
             if let Some(pending) = self.pending_power {
                 r = r.push(power_confirm_row(pending, p));
@@ -161,4 +166,16 @@ fn power_confirm_row<'a>(action: PowerAction, p: Palette) -> Element<'a, Message
         .spacing(p.px(6.0))
         .align_y(Vertical::Center)
         .into()
+}
+
+fn lock_badge<'a>(label: &'a str, p: Palette) -> Element<'a, Message> {
+    iced::widget::container(
+        text(label)
+            .size(p.px(10.5))
+            .font(font_semibold())
+            .color(p.accent),
+    )
+    .padding([p.px(4.0), p.px(9.0)])
+    .style(move |_| super::styles::banner_style(p, false))
+    .into()
 }

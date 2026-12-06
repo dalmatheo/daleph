@@ -31,8 +31,12 @@ pub fn switch_hyprland_layout(index: usize) -> Result<(), String> {
     Ok(())
 }
 
+pub(crate) fn hypr_devices_json() -> Option<String> {
+    hypr_cmd("j/devices").ok()
+}
+
 pub fn query_active_hyprland_layout() -> Option<String> {
-    let raw = hypr_cmd("j/devices").ok()?;
+    let raw = hypr_devices_json()?;
     let val: serde_json::Value = serde_json::from_str(&raw).ok()?;
     let kbs = val.get("keyboards")?.as_array()?;
     let main_kb = kbs

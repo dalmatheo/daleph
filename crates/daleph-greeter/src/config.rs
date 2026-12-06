@@ -15,6 +15,7 @@ pub struct GreeterConfig {
     pub show_power_actions: bool,
     pub sessions_dirs: Vec<String>,
     pub state_file: Option<String>,
+    pub enable_fingerprint: Option<bool>,
     pub extra_env: HashMap<String, String>,
 }
 
@@ -34,6 +35,7 @@ impl Default for GreeterConfig {
                 "/usr/share/xsessions".into(),
             ],
             state_file: None,
+            enable_fingerprint: None,
             extra_env: HashMap::new(),
         }
     }

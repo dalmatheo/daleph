@@ -1,5 +1,5 @@
-use super::auth::AuthResult;
-use daleph_greeter_core::PowerAction;
+use super::auth::AuthEvent;
+use daleph_greeter_core::{LockIndicators, PowerAction};
 use iced_layershell::to_layer_message;
 use std::path::PathBuf;
 
@@ -8,7 +8,14 @@ pub enum ShortcutAction {
     CycleLayout,
     CycleSession,
     CycleBackground,
+    Fingerprint,
     Escape,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LockKey {
+    Caps,
+    Num,
 }
 
 #[to_layer_message(multi)]
@@ -16,6 +23,8 @@ pub enum ShortcutAction {
 pub enum Message {
     Tick,
     LockoutTick,
+    LockKeyToggled(LockKey),
+    LockIndicatorsSynced(LockIndicators),
     UsernameChanged(String),
     SelectUser(String),
     CycleUser(isize),
@@ -27,7 +36,9 @@ pub enum Message {
     CycleBackground,
     BackgroundDecoded(PathBuf, Option<(u32, u32, Vec<u8>)>),
     Submit,
-    AuthOutcome(Result<AuthResult, String>),
+    StartFingerprintAuth,
+    CancelAuth,
+    AuthEvent(u64, AuthEvent),
     RequestPower(PowerAction),
     ConfirmPower,
     CancelPower,

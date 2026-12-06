@@ -1,16 +1,13 @@
 use super::auth::{AuthStage, GreetdHandle};
-use super::boot::{
-    find_session_index, load_resolved_theme, pick_initial_session, pick_initial_user,
-};
-use super::clock::{current_clock, read_hostname, ClockDisplay};
-use super::handlers::spawn_decode_bg;
+use super::boot::{find_session_index, load_boot_state, BootState};
+use super::clock::{read_hostname, ClockDisplay};
 use super::messages::Message;
+use super::streams::spawn_decode_bg;
 use super::styles::Palette;
 use daleph_greeter_core::config::GreeterConfig;
 use daleph_greeter_core::{
-    apply_layouts_to_hyprland, build_layout_list, detect_system_layout, load_human_users,
-    scan_sessions, BackgroundPlan, GreeterState, KeyboardLayout, PowerAction, SecretString,
-    SessionEntry, UserEntry,
+    apply_layouts_to_hyprland, BackgroundPlan, GreeterState, KeyboardLayout, LockIndicators,
+    PowerAction, SecretString, SessionEntry, UserEntry,
 };
 use iced::widget::{image, text_input};
 use iced::Task;
@@ -60,7 +57,11 @@ pub struct GreeterApp {
     pub(super) layout_idx: usize,
     pub(super) bg_plan: BackgroundPlan,
     pub(super) bg_cache: HashMap<PathBuf, image::Handle>,
+    pub(super) locks: LockIndicators,
+    pub(super) fingerprint_enabled: bool,
     pub(super) auth_stage: AuthStage,
+    pub(super) auth_gen: u64,
+    pub(super) auth_abort: Option<iced::task::Handle>,
     pub(super) failed_attempts: u32,
     pub(super) lockout_until: Option<Instant>,
     pub(super) lockout_remaining: u64,
@@ -75,21 +76,6 @@ pub struct GreeterApp {
     pub(super) client: GreetdHandle,
 }
 
-struct BootState {
-    palette: Palette,
-    config: GreeterConfig,
-    state_path: PathBuf,
-    saved_state: GreeterState,
-    users: Vec<UserEntry>,
-    user_idx: usize,
-    custom_user_mode: bool,
-    username_input: String,
-    sessions: Vec<SessionEntry>,
-    session_idx: usize,
-    layouts: Vec<KeyboardLayout>,
-    bg_plan: BackgroundPlan,
-}
-
 impl GreeterApp {
     pub fn boot(args: BootArgs) -> (Self, Task<Message>) {
         let app = Self::init_state(args);
@@ -99,37 +85,11 @@ impl GreeterApp {
     }
 
     pub(super) fn init_state(args: BootArgs) -> Self {
-        let cfg = GreeterConfig::load(args.config_path.as_deref());
-        let palette = Palette::from_theme(&load_resolved_theme(args.theme_path.as_deref(), &cfg));
-        let state_path = GreeterState::resolve_path(cfg.state_file.as_deref());
-        let saved = GreeterState::load(&state_path);
-        let users = load_human_users();
-        let sessions = scan_sessions(&cfg.sessions_dirs);
-        let (user_idx, username_input, custom_user_mode) =
-            pick_initial_user(&args, &cfg, &saved, &users);
-        let session_idx = pick_initial_session(&cfg, &saved, &username_input, &sessions);
-        let layouts = build_layout_list(&cfg.keyboard_layouts, detect_system_layout());
-        let bg_plan =
-            BackgroundPlan::discover(args.background_path.as_deref(), cfg.background.as_deref());
-        let boot = BootState {
-            palette,
-            config: cfg,
-            state_path,
-            saved_state: saved,
-            users,
-            user_idx,
-            custom_user_mode,
-            username_input,
-            sessions,
-            session_idx,
-            layouts,
-            bg_plan,
-        };
+        let boot = load_boot_state(&args);
         Self::from_boot(boot, args.preview)
     }
 
     fn from_boot(boot: BootState, preview_mode: bool) -> Self {
-        let clock = current_clock(boot.config.clock_24h);
         Self {
             palette: boot.palette,
             config: boot.config,
@@ -143,8 +103,10 @@ impl GreeterApp {
             session_idx: boot.session_idx,
             layouts: boot.layouts,
             bg_plan: boot.bg_plan,
+            locks: boot.locks,
+            fingerprint_enabled: boot.fingerprint_enabled,
             hostname: read_hostname(),
-            clock,
+            clock: boot.clock,
             preview_mode,
             ..Default::default()
         }

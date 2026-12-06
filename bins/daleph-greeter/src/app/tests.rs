@@ -1,7 +1,7 @@
-use super::auth::{cooldown_secs_for_failures, AuthStage};
-use super::messages::{Message, ShortcutAction};
+use super::auth::{cooldown_secs_for_failures, AuthEvent, AuthStage};
+use super::messages::{LockKey, Message, ShortcutAction};
 use super::state::{BootArgs, GreeterApp};
-use daleph_greeter_core::{PowerAction, SessionEntry, SessionType};
+use daleph_greeter_core::{LockIndicators, PowerAction, SessionEntry, SessionType};
 
 fn preview_app() -> GreeterApp {
     GreeterApp::init_state(BootArgs {
@@ -92,13 +92,23 @@ fn applies_cooldown_on_repeated_auth_failures_and_resets_on_user_switch() {
     app.saved_state.record_login("bob", "Sway");
     let _ = app.update(Message::SelectUser("alice".into()));
     assert_eq!(app.session_idx, 0);
+    let auth_gen = app.auth_gen;
 
-    let _ = app.update(Message::AuthOutcome(Err("Bad password".into())));
+    let _ = app.update(Message::AuthEvent(
+        auth_gen,
+        AuthEvent::Failed("Bad password".into()),
+    ));
     assert_eq!(app.failed_attempts, 1);
     assert!(!app.is_locked_out());
 
-    let _ = app.update(Message::AuthOutcome(Err("Bad password".into())));
-    let _ = app.update(Message::AuthOutcome(Err("Bad password".into())));
+    let _ = app.update(Message::AuthEvent(
+        auth_gen,
+        AuthEvent::Failed("Bad password".into()),
+    ));
+    let _ = app.update(Message::AuthEvent(
+        auth_gen,
+        AuthEvent::Failed("Bad password".into()),
+    ));
     assert_eq!(app.failed_attempts, 3);
     assert!(app.is_locked_out());
     assert_eq!(app.lockout_remaining, 3);
@@ -107,4 +117,40 @@ fn applies_cooldown_on_repeated_auth_failures_and_resets_on_user_switch() {
     assert_eq!(app.session_idx, 1);
     assert_eq!(app.failed_attempts, 0);
     assert!(!app.is_locked_out());
+}
+
+#[test]
+fn toggles_lock_indicators_and_streams_fingerprint_prompts() {
+    let mut app = preview_app();
+    let initial_caps = app.locks.caps_lock;
+    let _ = app.update(Message::LockKeyToggled(LockKey::Caps));
+    assert_eq!(app.locks.caps_lock, !initial_caps);
+
+    let synced = LockIndicators {
+        caps_lock: true,
+        num_lock: true,
+    };
+    let _ = app.update(Message::LockIndicatorsSynced(synced));
+    assert_eq!(app.locks, synced);
+
+    app.auth_stage = AuthStage::Authenticating;
+    let g = app.auth_gen;
+    let _ = app.update(Message::AuthEvent(
+        g,
+        AuthEvent::Info("Place your finger on the reader...".into()),
+    ));
+    assert_eq!(
+        app.banner.as_deref(),
+        Some("Place your finger on the reader...")
+    );
+    assert!(!app.banner_is_error);
+
+    let _ = app.update(Message::CancelAuth);
+    assert_eq!(app.auth_stage, AuthStage::Idle);
+    assert_ne!(app.auth_gen, g);
+    let _ = app.update(Message::AuthEvent(
+        g,
+        AuthEvent::Failed("stale event".into()),
+    ));
+    assert_eq!(app.failed_attempts, 0);
 }

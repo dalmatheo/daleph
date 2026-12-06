@@ -5,6 +5,8 @@ use crate::keyboard::{
     build_layout_list, keymap_to_xkb, parse_localectl_status, parse_vconsole_conf, parse_xorg_conf,
     KeyboardLayout,
 };
+use crate::leds::{parse_hyprland_locks, parse_led_brightness, read_sysfs_locks, LockIndicators};
+use crate::pam::{is_fingerprint_prompt, pam_config_has_fprintd};
 use crate::secret::{zeroize_string, SecretString};
 use crate::sessions::{
     build_session_env, parse_session_desktop, shell_split_exec, GreeterState, SessionType,
@@ -151,8 +153,7 @@ fn zeroizes_secret_strings_and_redacts_debug() {
     assert_eq!(secret.as_str(), "topsecret");
     secret.replace("nextpass".into());
     let taken = secret.take();
-    assert!(secret.is_empty());
-    assert_eq!(taken.as_str(), "nextpass");
+    assert!(secret.is_empty() && taken.as_str() == "nextpass");
 }
 
 #[test]
@@ -199,4 +200,49 @@ fn loads_jsonc_greeter_config() {
     assert!((cfg.background_dim - 0.5).abs() < 1e-6);
     assert!(!cfg.clock_24h);
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn parses_lock_indicators_from_hyprland_and_sysfs() {
+    let json = r#"{"keyboards":[
+        {"main":false,"capsLock":false,"numLock":true},
+        {"main":true,"capsLock":true,"numLock":false}
+    ]}"#;
+    assert_eq!(
+        parse_hyprland_locks(json),
+        Some(LockIndicators {
+            caps_lock: true,
+            num_lock: false
+        })
+    );
+    assert!(parse_led_brightness("1\n"));
+    assert!(!parse_led_brightness("0\n"));
+
+    let dir = temp_dir("leds");
+    let caps = dir.join("input2::capslock");
+    let num = dir.join("input2::numlock");
+    fs::create_dir_all(&caps).expect("caps dir");
+    fs::create_dir_all(&num).expect("num dir");
+    fs::write(caps.join("brightness"), "1\n").expect("caps");
+    fs::write(num.join("brightness"), "0\n").expect("num");
+    assert_eq!(
+        read_sysfs_locks(&dir),
+        LockIndicators {
+            caps_lock: true,
+            num_lock: false
+        }
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn detects_pam_fprintd_and_fingerprint_prompts() {
+    assert!(!pam_config_has_fprintd(
+        "# auth sufficient pam_fprintd.so\nauth required pam_unix.so"
+    ));
+    assert!(pam_config_has_fprintd("auth sufficient pam_fprintd.so\n"));
+    assert!(is_fingerprint_prompt(
+        "Place your right index finger on the reader"
+    ));
+    assert!(!is_fingerprint_prompt("Password:"));
 }

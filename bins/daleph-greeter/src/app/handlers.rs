@@ -1,35 +1,20 @@
 use super::clock::current_clock;
-use super::messages::{Message, ShortcutAction};
+use super::messages::{LockKey, Message, ShortcutAction};
 use super::state::GreeterApp;
-use super::streams::{lockout_tick_stream, map_key_shortcut, minute_stream};
-use daleph_greeter_core::{
-    decode_background_rgba, run_power_action, switch_hyprland_layout, PowerAction,
-};
+use super::streams::{spawn_decode_bg, spawn_lock_poll};
+use daleph_greeter_core::{run_power_action, switch_hyprland_layout, LockIndicators, PowerAction};
 use iced::widget::{image, text_input};
-use iced::{Subscription, Task};
+use iced::Task;
 use std::path::PathBuf;
 use std::time::Instant;
-
-pub(super) fn spawn_decode_bg(path: PathBuf) -> Task<Message> {
-    Task::perform(
-        async move {
-            let path_copy = path.clone();
-            let decoded =
-                tokio::task::spawn_blocking(move || decode_background_rgba(&path_copy, 2560, 1440))
-                    .await
-                    .ok()
-                    .flatten();
-            (path, decoded)
-        },
-        |(path, data)| Message::BackgroundDecoded(path, data),
-    )
-}
 
 impl GreeterApp {
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Tick => self.on_tick(),
             Message::LockoutTick => self.on_lockout_tick(),
+            Message::LockKeyToggled(k) => self.on_lock_toggled(k),
+            Message::LockIndicatorsSynced(locks) => self.on_locks_synced(locks),
             Message::UsernameChanged(v) => self.on_username_changed(v),
             Message::SelectUser(name) => self.on_select_user(name),
             Message::CycleUser(delta) => self.cycle_user(delta),
@@ -47,7 +32,9 @@ impl GreeterApp {
     fn update_auth_or_power(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Submit => self.handle_submit(),
-            Message::AuthOutcome(res) => self.handle_auth_outcome(res),
+            Message::StartFingerprintAuth => self.start_fingerprint_auth(),
+            Message::CancelAuth => self.cancel_auth(),
+            Message::AuthEvent(gen, ev) => self.handle_auth_event(gen, ev),
             Message::RequestPower(action) => self.on_request_power(action),
             Message::ConfirmPower => self.on_confirm_power(),
             Message::CancelPower => self.on_cancel_power(),
@@ -56,17 +43,6 @@ impl GreeterApp {
             Message::Shortcut(action) => self.on_shortcut(action),
             _ => Task::none(),
         }
-    }
-
-    pub fn subscription(&self) -> Subscription<Message> {
-        let mut subs = vec![
-            iced::Subscription::run(minute_stream),
-            iced::keyboard::on_key_press(map_key_shortcut),
-        ];
-        if self.lockout_until.is_some() {
-            subs.push(iced::Subscription::run(lockout_tick_stream));
-        }
-        Subscription::batch(subs)
     }
 
     fn on_tick(&mut self) -> Task<Message> {
@@ -92,6 +68,19 @@ impl GreeterApp {
             }
         }
         text_input::focus(self.ids.password.clone())
+    }
+
+    fn on_lock_toggled(&mut self, key: LockKey) -> Task<Message> {
+        match key {
+            LockKey::Caps => self.locks.caps_lock = !self.locks.caps_lock,
+            LockKey::Num => self.locks.num_lock = !self.locks.num_lock,
+        }
+        spawn_lock_poll()
+    }
+
+    fn on_locks_synced(&mut self, locks: LockIndicators) -> Task<Message> {
+        self.locks = locks;
+        Task::none()
     }
 
     fn on_username_changed(&mut self, val: String) -> Task<Message> {
@@ -134,6 +123,8 @@ impl GreeterApp {
     }
 
     fn switch_active_user(&mut self, name: String, custom_mode: bool) {
+        self.abort_pending_auth();
+        self.auth_stage = super::auth::AuthStage::Idle;
         self.username_input = name.clone();
         self.custom_user_mode = custom_mode;
         self.password_input.clear();
@@ -231,7 +222,11 @@ impl GreeterApp {
             ShortcutAction::CycleLayout => self.cycle_layout(),
             ShortcutAction::CycleSession => self.cycle_session(),
             ShortcutAction::CycleBackground => self.cycle_background(),
+            ShortcutAction::Fingerprint => self.start_fingerprint_auth(),
             ShortcutAction::Escape => {
+                if self.auth_stage.is_busy() {
+                    return self.cancel_auth();
+                }
                 self.pending_power = None;
                 if !self.is_locked_out() {
                     self.banner = None;

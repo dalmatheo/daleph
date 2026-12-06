@@ -23,5 +23,8 @@
   "keyboard_layouts": [],
 
   "clock_24h": true,
-  "show_power_actions": true
+  "show_power_actions": true,
+
+  // null = auto-detect pam_fprintd from /etc/pam.d, true = force enable, false = disable.
+  "enable_fingerprint": null
 }

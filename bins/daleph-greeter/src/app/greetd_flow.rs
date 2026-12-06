@@ -1,13 +1,61 @@
-use super::auth::{AuthResult, GreetdHandle};
+use super::auth::{format_greetd_error, AuthEvent, GreetdHandle};
 use daleph_greeter_core::{
-    build_session_env, shell_split_exec, AuthMessageType, ErrorType, GreetdClient, Response,
-    SecretString, SessionEntry,
+    build_session_env, shell_split_exec, AuthMessageType, GreetdClient, Response, SecretString,
+    SessionEntry,
 };
+use futures::channel::mpsc::UnboundedSender;
 use std::collections::HashMap;
+use std::time::Duration;
 
 enum StepNext {
-    Prompt(AuthResult),
+    Prompt(AuthEvent),
     Reply(Response),
+}
+
+enum FlowStep {
+    Done(AuthEvent),
+    Continue(Response),
+}
+
+struct FlowContext<'a> {
+    client: &'a mut GreetdClient,
+    tx: &'a UnboundedSender<AuthEvent>,
+    username: &'a str,
+    session: &'a SessionEntry,
+    extra: &'a HashMap<String, String>,
+    pending_input: Option<SecretString>,
+    pam_note: Option<String>,
+}
+
+pub(super) async fn run_preview_flow(
+    username: String,
+    password: SecretString,
+    session_name: String,
+    tx: UnboundedSender<AuthEvent>,
+) {
+    if password.is_empty() {
+        let _ = tx.unbounded_send(AuthEvent::Info("Place your finger on the reader...".into()));
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+        let ev = if username == "badfinger" {
+            AuthEvent::Failed("Fingerprint not recognized".into())
+        } else {
+            AuthEvent::Started {
+                session_name,
+                username,
+            }
+        };
+        let _ = tx.unbounded_send(ev);
+        return;
+    }
+    let ev = if password.as_str() == "bad" {
+        AuthEvent::Failed("Preview auth failure (hint: any password except \"bad\")".into())
+    } else {
+        AuthEvent::Started {
+            session_name,
+            username,
+        }
+    };
+    let _ = tx.unbounded_send(ev);
 }
 
 pub(super) async fn run_greetd_flow(
@@ -17,72 +65,80 @@ pub(super) async fn run_greetd_flow(
     password: SecretString,
     session: SessionEntry,
     extra: HashMap<String, String>,
-) -> Result<AuthResult, String> {
+    tx: UnboundedSender<AuthEvent>,
+) {
     let mut guard = handle.lock().await;
     if guard.is_none() {
-        *guard = Some(GreetdClient::connect().await?);
+        match GreetdClient::connect().await {
+            Ok(c) => *guard = Some(c),
+            Err(err) => {
+                let _ = tx.unbounded_send(AuthEvent::Failed(err));
+                return;
+            }
+        }
     }
     let Some(client) = guard.as_mut() else {
-        return Err("Missing greetd connection".into());
+        let _ = tx.unbounded_send(AuthEvent::Failed("Missing greetd connection".into()));
+        return;
     };
-    let res = drive_steps(client, responding, username, password, &session, &extra).await;
-    if !matches!(res, Ok(AuthResult::Prompt { .. })) {
-        if res.is_err() {
+    let ev = drive_steps(
+        client, &tx, responding, username, password, &session, &extra,
+    )
+    .await;
+    if !matches!(ev, AuthEvent::Prompt { .. }) {
+        if matches!(ev, AuthEvent::Failed(_)) {
             let _ = client.cancel_session().await;
         }
         *guard = None;
     }
-    res
-}
-
-enum FlowStep {
-    Done(AuthResult),
-    Continue(Response),
-}
-
-struct FlowContext<'a> {
-    client: &'a mut GreetdClient,
-    username: &'a str,
-    session: &'a SessionEntry,
-    extra: &'a HashMap<String, String>,
-    pending_input: Option<SecretString>,
-    pam_note: Option<String>,
+    let _ = tx.unbounded_send(ev);
 }
 
 async fn drive_steps(
     client: &mut GreetdClient,
+    tx: &UnboundedSender<AuthEvent>,
     responding: bool,
     username: String,
     password: SecretString,
     session: &SessionEntry,
     extra: &HashMap<String, String>,
-) -> Result<AuthResult, String> {
+) -> AuthEvent {
+    let pending_input = if password.is_empty() {
+        None
+    } else {
+        Some(password)
+    };
     let mut ctx = FlowContext {
         client,
+        tx,
         username: &username,
         session,
         extra,
-        pending_input: Some(password),
+        pending_input,
         pam_note: None,
     };
     let mut resp =
-        initial_reply(ctx.client, responding, ctx.username, &mut ctx.pending_input).await?;
-    for _ in 0..8 {
-        match step_once(&mut ctx, resp).await? {
-            FlowStep::Done(res) => return Ok(res),
-            FlowStep::Continue(next) => resp = next,
+        match initial_reply(ctx.client, responding, ctx.username, &mut ctx.pending_input).await {
+            Ok(r) => r,
+            Err(err) => return AuthEvent::Failed(err),
+        };
+    for _ in 0..12 {
+        match step_once(&mut ctx, resp).await {
+            Ok(FlowStep::Done(ev)) => return ev,
+            Ok(FlowStep::Continue(next)) => resp = next,
+            Err(err) => return AuthEvent::Failed(err),
         }
     }
-    Err("Too many authentication prompts".into())
+    AuthEvent::Failed("Too many authentication prompts".into())
 }
 
 async fn step_once(ctx: &mut FlowContext<'_>, resp: Response) -> Result<FlowStep, String> {
     match resp {
         Response::Success => {
-            let res =
+            let ev =
                 launch_greetd_session(ctx.client, ctx.username.to_string(), ctx.session, ctx.extra)
                     .await?;
-            Ok(FlowStep::Done(res))
+            Ok(FlowStep::Done(ev))
         }
         Response::Error {
             error_type,
@@ -104,16 +160,8 @@ async fn step_auth_msg(
     msg_type: AuthMessageType,
     msg: String,
 ) -> Result<FlowStep, String> {
-    match handle_auth_msg(
-        ctx.client,
-        msg_type,
-        msg,
-        &mut ctx.pending_input,
-        &mut ctx.pam_note,
-    )
-    .await?
-    {
-        StepNext::Prompt(prompt) => Ok(FlowStep::Done(prompt)),
+    match handle_auth_msg(ctx, msg_type, msg).await? {
+        StepNext::Prompt(ev) => Ok(FlowStep::Done(ev)),
         StepNext::Reply(next) => Ok(FlowStep::Continue(next)),
     }
 }
@@ -132,32 +180,41 @@ async fn initial_reply(
 }
 
 async fn handle_auth_msg(
-    client: &mut GreetdClient,
+    ctx: &mut FlowContext<'_>,
     kind: AuthMessageType,
     msg: String,
-    pending_input: &mut Option<SecretString>,
-    pam_note: &mut Option<String>,
 ) -> Result<StepNext, String> {
     match kind {
         AuthMessageType::Secret | AuthMessageType::Visible => {
-            if let Some(secret) = pending_input.take() {
-                Ok(StepNext::Reply(
-                    client.post_auth_secret(Some(secret)).await?,
-                ))
-            } else {
-                Ok(StepNext::Prompt(AuthResult::Prompt {
-                    message: msg,
-                    secret: kind == AuthMessageType::Secret,
-                }))
+            if let Some(secret) = ctx.pending_input.take().filter(|s| !s.is_empty()) {
+                return Ok(StepNext::Reply(
+                    ctx.client.post_auth_secret(Some(secret)).await?,
+                ));
             }
+            Ok(StepNext::Prompt(AuthEvent::Prompt {
+                message: msg,
+                secret: kind == AuthMessageType::Secret,
+            }))
         }
         AuthMessageType::Info | AuthMessageType::Error => {
-            if kind == AuthMessageType::Error && !msg.trim().is_empty() {
-                *pam_note = Some(msg);
-            }
-            Ok(StepNext::Reply(client.post_auth_response(None).await?))
+            emit_pam_status(ctx, kind, msg);
+            Ok(StepNext::Reply(ctx.client.post_auth_response(None).await?))
         }
     }
+}
+
+fn emit_pam_status(ctx: &mut FlowContext<'_>, kind: AuthMessageType, msg: String) {
+    let text = msg.trim().to_string();
+    if text.is_empty() {
+        return;
+    }
+    let ev = if kind == AuthMessageType::Error {
+        ctx.pam_note = Some(text.clone());
+        AuthEvent::Error(text)
+    } else {
+        AuthEvent::Info(text)
+    };
+    let _ = ctx.tx.unbounded_send(ev);
 }
 
 async fn launch_greetd_session(
@@ -165,14 +222,14 @@ async fn launch_greetd_session(
     username: String,
     session: &SessionEntry,
     extra: &HashMap<String, String>,
-) -> Result<AuthResult, String> {
+) -> Result<AuthEvent, String> {
     let cmd = shell_split_exec(&session.exec);
     if cmd.is_empty() {
         return Err(format!("Invalid Exec command for {}", session.name));
     }
     let env = build_session_env(session, extra);
     match client.start_session(cmd, env).await? {
-        Response::Success => Ok(AuthResult::Started {
+        Response::Success => Ok(AuthEvent::Started {
             session_name: session.name.clone(),
             username,
         }),
@@ -180,21 +237,5 @@ async fn launch_greetd_session(
             Err(format!("Failed starting session: {description}"))
         }
         Response::AuthMessage { auth_message, .. } => Err(auth_message),
-    }
-}
-
-fn format_greetd_error(kind: ErrorType, desc: &str, pam_note: Option<&str>) -> String {
-    if let Some(note) = pam_note {
-        return note.to_string();
-    }
-    match kind {
-        ErrorType::AuthError => "Authentication failed. Please try again.".into(),
-        ErrorType::Error => {
-            if desc.trim().is_empty() {
-                "Login service returned an error".into()
-            } else {
-                desc.to_string()
-            }
-        }
     }
 }

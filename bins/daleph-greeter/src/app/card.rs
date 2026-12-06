@@ -1,4 +1,3 @@
-use super::card_status::banner_box;
 use super::icons::{icon_chevron_left, icon_chevron_right, icon_eye, icon_lock, icon_user, tinted};
 use super::messages::Message;
 use super::state::GreeterApp;
@@ -13,7 +12,7 @@ use iced::{Element, Length};
 impl GreeterApp {
     pub(super) fn login_card_view(&self) -> Element<'_, Message> {
         let p = self.palette;
-        let mut inner = column![
+        let inner = column![
             self.card_clock_header(p),
             self.user_field_view(p),
             self.password_field_view(p),
@@ -22,12 +21,7 @@ impl GreeterApp {
         .align_x(Horizontal::Center)
         .width(Length::Fill);
 
-        if let Some(msg) = &self.banner {
-            inner = inner.push(banner_box(msg.as_str(), self.banner_is_error, p));
-        }
-        inner = inner.push(self.sign_in_button(p)).push(self.card_hints(p));
-
-        container(inner)
+        container(self.push_card_footer(inner, p))
             .width(Length::Fixed(p.px(390.0)))
             .padding(p.px(26.0))
             .style(move |_| card_style(p))
