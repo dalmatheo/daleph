@@ -1,0 +1,133 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to package and publish (e.g. v0.0.3)"
+        required: true
+        type: string
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+
+  verify-version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Verify Cargo and PKGBUILD versions match tag
+        id: meta
+        run: |
+          TAG_NAME="${{ inputs.tag || github.ref_name }}"
+          VERSION="${TAG_NAME#v}"
+          CARGO_VER=$(python3 -c '
+          import pathlib, re
+          text = pathlib.Path("Cargo.toml").read_text()
+          m = re.search(r"\[workspace\.package\][^\[]*?^version\s*=\s*\"([^\"]+)\"", text, re.M | re.S)
+          assert m, "missing workspace version"
+          print(m.group(1))
+          ')
+          if [ "$CARGO_VER" != "$VERSION" ]; then
+            echo "Tag version ($VERSION) does not match Cargo.toml ($CARGO_VER)" >&2
+            exit 1
+          fi
+          for pkg in packaging/*/PKGBUILD packaging/aur/*/PKGBUILD; do
+            PKG_VER=$(sed -n 's/^pkgver=//p' "$pkg" | head -n1)
+            if [ "$PKG_VER" != "$VERSION" ]; then
+              echo "$pkg has pkgver=$PKG_VER, expected $VERSION" >&2
+              exit 1
+            fi
+          done
+          echo "tag=$TAG_NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  create-release:
+    needs: [build, verify-version]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ needs.verify-version.outputs.tag }}
+      version: ${{ needs.verify-version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download built binaries
+        uses: actions/download-artifact@v8
+        with:
+          name: daleph-binaries
+          path: dist-bins
+
+      - name: Package release assets
+        run: |
+          TAG="${{ needs.verify-version.outputs.tag }}"
+          mkdir -p release-assets
+          chmod +x dist-bins/daleph-bar dist-bins/daleph-launcher dist-bins/daleph-greeter
+
+          for bin in daleph-bar daleph-launcher daleph-greeter; do
+            cp "dist-bins/$bin" "release-assets/${bin}-${TAG}-x86_64"
+            stage="$(mktemp -d)"
+            install -Dm755 "dist-bins/$bin" "$stage/$bin/$bin"
+            install -Dm644 LICENSE "$stage/$bin/LICENSE"
+            case "$bin" in
+              daleph-bar)
+                install -Dm644 config/bar.jsonc "$stage/$bin/config/bar.jsonc"
+                install -Dm644 config/theme.json "$stage/$bin/config/theme.json"
+                ;;
+              daleph-launcher)
+                install -Dm644 config/launcher.jsonc "$stage/$bin/config/launcher.jsonc"
+                ;;
+              daleph-greeter)
+                install -Dm644 config/greeter.jsonc "$stage/$bin/config/greeter.jsonc"
+                install -Dm644 config/greetd/config.toml "$stage/$bin/config/greetd/config.toml"
+                install -Dm644 config/greetd/hyprland-greeter.lua "$stage/$bin/config/greetd/hyprland-greeter.lua"
+                install -Dm644 config/greetd/hyprland-greeter.conf "$stage/$bin/config/greetd/hyprland-greeter.conf"
+                install -Dm755 config/greetd/daleph-greeter-setup.sh "$stage/$bin/config/greetd/daleph-greeter-setup.sh"
+                ;;
+            esac
+            tar -C "$stage" -czf "release-assets/${bin}-${TAG}-x86_64.tar.gz" "$bin"
+            rm -rf "$stage"
+          done
+
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+
+      - name: Extract release notes from CHANGELOG.md
+        id: create_body
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require('node:fs');
+            const lines = fs.readFileSync('./CHANGELOG.md', 'utf8').split("\n");
+            let changelog = "";
+            for (const line of lines) {
+              if (line.trim() === "___") break;
+              changelog += line + "\n";
+            }
+            return changelog.trim();
+          result-encoding: string
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ needs.verify-version.outputs.tag }}
+          name: ${{ needs.verify-version.outputs.tag }}
+          body: ${{ steps.create_body.outputs.result }}
+          files: release-assets/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  publish-aur:
+    needs: [create-release]
+    uses: ./.github/workflows/aur.yml
+    with:
+      tag: ${{ needs.create-release.outputs.tag }}
+      package: all
+    secrets: inherit
