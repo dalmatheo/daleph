@@ -18,15 +18,18 @@ daleph/
 ├── bins/           daleph-bar, daleph-launcher, daleph-greeter
 ├── config/         sample JSON/JSONC configs and greetd setup files
 ├── crates/         shared headless libraries (theme, hyprland, tray, wifi, system, launcher, greeter)
-├── packaging/      local Arch PKGBUILDs (daleph group, daleph-bar, daleph-launcher, daleph-greeter)
+├── packaging/      Arch PKGBUILDs (local group/per-package and AUR templates in packaging/aur/)
+├── scripts/        release helper scripts
 ├── vendor/         local patches for softbuffer, system-tray, iced_layershell, layershellev, iced_tiny_skia
+├── CHANGELOG.md
 ├── Cargo.toml
+├── LICENSE
 └── install.sh
 ```
 
 ## Installation
 
-> **Note:** Official and distribution packaging (AUR and distro repositories) is still on the way. For now, build from source or use the local Arch `PKGBUILD`s under `packaging/`.
+> **Note:** Official and distribution packaging (AUR and distro repositories) is still on the way. Automated GitHub Releases and independent AUR publishing workflows (`daleph-bar`, `daleph-launcher`, `daleph-greeter`, and `daleph`) are set up in `.github/workflows/`; until published, download release binaries from GitHub Releases, build from source, or use the local Arch `PKGBUILD`s under `packaging/`.
 
 ### Arch Linux (local PKGBUILDs)
 
