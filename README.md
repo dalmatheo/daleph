@@ -6,7 +6,7 @@ A Wayland and Hyprland desktop shell written in Rust using Iced and `wlr-layer-s
 
 ## Components
 
-- **daleph-bar**: multi-monitor status bar with Hyprland workspaces, clock and calendar popup, StatusNotifierItem system tray, Control Center (Wi-Fi, Bluetooth, PipeWire audio, brightness, battery, power), and a native `org.freedesktop.Notifications` daemon supporting remote images and animated GIF/WebP previews.
+- **daleph-bar**: multi-monitor status bar with Hyprland workspaces (with automatic `hyprsplit-rs` split-workspace integration), clock and calendar popup, StatusNotifierItem system tray, Control Center (Wi-Fi, Bluetooth, PipeWire audio, brightness, battery, power), and a native `org.freedesktop.Notifications` daemon supporting remote images and animated GIF/WebP previews.
 - **daleph-launcher**: application launcher daemon and client with fuzzy/frecency ranking, inline math evaluator, `cliphist` clipboard history, web search, `awww` wallpaper picker, and user script extensions.
 - **daleph-greeter**: Wayland `greetd` login screen with theme support, background image/directory cycling, automatic locale/TTY keyboard layout detection and switching, session selection, and power controls.
 

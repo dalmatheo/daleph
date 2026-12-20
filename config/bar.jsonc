@@ -1,4 +1,5 @@
 {
+  // "workspaces" (or "hyprsplit") auto-detects hyprsplit-rs when loaded.
   "left": ["workspaces"],
   "center": ["clock"],
   // "system" opens the Control Center (Wi-Fi, Bluetooth, Audio, Brightness, Power).
