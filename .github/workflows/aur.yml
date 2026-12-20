@@ -1,6 +1,8 @@
 name: Publish to AUR
 
 on:
+  release:
+    types: [published]
   workflow_call:
     inputs:
       tag:
@@ -81,12 +83,14 @@ jobs:
       - name: Check out repository
         if: steps.filter.outputs.run == 'true'
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.event.release.tag_name }}
 
       - name: Compute release tarball SHA256
         if: steps.filter.outputs.run == 'true'
         id: tarball
         run: |
-          TAG="${{ inputs.tag }}"
+          TAG="${{ inputs.tag || github.event.release.tag_name }}"
           VER="${TAG#v}"
           URL="https://github.com/${{ github.repository }}/archive/refs/tags/${TAG}.tar.gz"
           curl -fLsS "$URL" -o "/tmp/daleph-${VER}.tar.gz"
@@ -129,6 +133,7 @@ jobs:
           chown -R builder:builder /tmp/aur-repo
           su -s /bin/bash builder -c "cd /tmp/aur-repo && makepkg --printsrcinfo > .SRCINFO"
 
+          git config --global --add safe.directory /tmp/aur-repo
           git add PKGBUILD .SRCINFO
           if ! git diff --cached --quiet; then
             git commit -m "Update ${PKG} to v${VER}"
@@ -153,6 +158,8 @@ jobs:
           useradd -m builder || true
 
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.event.release.tag_name }}
 
       - name: Publish daleph meta-package to AUR
         env:
@@ -160,7 +167,7 @@ jobs:
           AUR_USERNAME: ${{ secrets.AUR_USERNAME }}
           AUR_EMAIL: ${{ secrets.AUR_EMAIL }}
         run: |
-          TAG="${{ inputs.tag }}"
+          TAG="${{ inputs.tag || github.event.release.tag_name }}"
           VER="${TAG#v}"
           AUTHOR_NAME="${AUR_USERNAME:-dalmatheo}"
           AUTHOR_EMAIL="${AUR_EMAIL:-${{ github.actor }}@users.noreply.github.com}"
@@ -186,6 +193,7 @@ jobs:
           chown -R builder:builder /tmp/aur-meta
           su -s /bin/bash builder -c "cd /tmp/aur-meta && makepkg --printsrcinfo > .SRCINFO"
 
+          git config --global --add safe.directory /tmp/aur-meta
           git add PKGBUILD .SRCINFO
           if ! git diff --cached --quiet; then
             git commit -m "Update daleph to v${VER}"
