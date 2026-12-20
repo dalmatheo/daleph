@@ -1,11 +1,10 @@
+mod sync;
 #[cfg(test)]
 mod tests;
 mod view;
 
 use super::{Module, ViewContext};
-use crate::animation::{
-    AnimId, Animator, Easing, WORKSPACE_ACTIVE_DURATION, WORKSPACE_OCCUPIED_DURATION,
-};
+use crate::animation::Animator;
 use crate::Message;
 use daleph_hyprland::{
     get_active_workspace_for_monitor, get_occupied_workspaces_sync, Event as HyprEvent,
@@ -17,10 +16,14 @@ use std::collections::HashSet;
 pub struct Workspaces {
     pub(super) active_raw: u32,
     pub(super) occupied_mask: u64,
+    pub(super) urgent_mask: u64,
     pub(super) monitor_id: u32,
     pub(super) monitor_name: Option<String>,
     pub(super) split_active: bool,
     pub(super) workspaces_per_monitor: u32,
+    pub(super) hyprsplit_active: bool,
+    pub(super) default_split_active: bool,
+    pub(super) default_workspaces_per_monitor: u32,
 }
 
 impl Workspaces {
@@ -50,13 +53,18 @@ impl Workspaces {
         workspaces_per_monitor: u32,
         split_active: bool,
     ) -> Self {
+        let per = workspaces_per_monitor.max(1);
         let mut ws = Self {
             active_raw: 1,
             occupied_mask: 0,
+            urgent_mask: 0,
             monitor_id,
             monitor_name: monitor_name.map(str::to_string),
             split_active,
-            workspaces_per_monitor,
+            workspaces_per_monitor: per,
+            hyprsplit_active: false,
+            default_split_active: split_active,
+            default_workspaces_per_monitor: per,
         };
         ws.active_raw = active_override
             .filter(|id| !ws.split_active || ws.belongs_to_this_bar(*id))
@@ -66,9 +74,9 @@ impl Workspaces {
     }
 
     #[inline]
-    pub(super) fn bit_for(raw_id: u32) -> u64 {
-        if (1..=64).contains(&raw_id) {
-            1u64 << (raw_id - 1)
+    pub(super) fn bit_for(local_id: u32) -> u64 {
+        if (1..=64).contains(&local_id) {
+            1u64 << (local_id - 1)
         } else {
             0
         }
@@ -76,7 +84,12 @@ impl Workspaces {
 
     #[inline]
     pub(super) fn is_occupied(&self, raw_id: u32) -> bool {
-        (self.occupied_mask & Self::bit_for(raw_id)) != 0
+        (self.occupied_mask & self.local_bit(raw_id)) != 0
+    }
+
+    #[inline]
+    pub(super) fn is_urgent(&self, raw_id: u32) -> bool {
+        (self.urgent_mask & self.local_bit(raw_id)) != 0
     }
 
     pub(super) fn base_raw(&self) -> u32 {
@@ -87,7 +100,7 @@ impl Workspaces {
         }
     }
 
-    fn belongs_to_this_bar(&self, raw_id: u32) -> bool {
+    pub(super) fn belongs_to_this_bar(&self, raw_id: u32) -> bool {
         if !self.split_active {
             return raw_id >= 1 && raw_id <= self.workspaces_per_monitor;
         }
@@ -97,25 +110,10 @@ impl Workspaces {
     }
 
     pub(super) fn to_display_num(&self, raw_id: u32) -> u32 {
-        if self.split_active {
+        if self.split_active && raw_id >= 1 {
             ((raw_id - 1) % self.workspaces_per_monitor) + 1
         } else {
             raw_id
-        }
-    }
-
-    fn set_occupied(&mut self, all_occupied: &HashSet<u32>) -> bool {
-        let mut next_mask = 0u64;
-        for &id in all_occupied {
-            if self.belongs_to_this_bar(id) {
-                next_mask |= Self::bit_for(id);
-            }
-        }
-        if next_mask == self.occupied_mask {
-            false
-        } else {
-            self.occupied_mask = next_mask;
-            true
         }
     }
 
@@ -129,65 +127,74 @@ impl Workspaces {
     }
 
     fn clear_occupied(&mut self, id: u32) -> bool {
-        let bit = Self::bit_for(id);
+        let bit = self.local_bit(id);
         let had = (self.occupied_mask & bit) != 0;
         self.occupied_mask &= !bit;
+        self.urgent_mask &= !bit;
         had
     }
 
     fn mark_occupied(&mut self, id: u32) -> bool {
-        if !self.belongs_to_this_bar(id) {
+        let bit = self.local_bit(id);
+        if bit == 0 {
             return false;
         }
-        let bit = Self::bit_for(id);
         let is_new = (self.occupied_mask & bit) == 0;
         self.occupied_mask |= bit;
         is_new
     }
 
-    fn sync_monitor_bar(
-        &mut self,
-        monitor_id: u32,
-        active_workspace: u32,
-        occupied: &HashSet<u32>,
-    ) -> bool {
-        let slot_changed = self.monitor_id != monitor_id;
-        self.monitor_id = monitor_id;
-        let next_active = if !self.split_active || self.belongs_to_this_bar(active_workspace) {
-            active_workspace
-        } else {
-            self.base_raw()
-        };
-        let active_changed = self.active_raw != next_active;
-        self.active_raw = next_active;
-        let occ_changed = self.set_occupied(occupied);
-        slot_changed || active_changed || occ_changed
+    fn handle_hypr_event(&mut self, ev: &HyprEvent) -> bool {
+        match ev {
+            HyprEvent::WorkspaceActivated(id) => self.activate(*id),
+            HyprEvent::MonitorFocused { monitor, workspace } => {
+                self.handle_monitor_focused(monitor, workspace)
+            }
+            HyprEvent::WorkspaceDestroyed(id) => self.clear_occupied(*id),
+            HyprEvent::WindowOpened { workspace, .. } => workspace
+                .trim()
+                .parse::<u32>()
+                .is_ok_and(|id| self.mark_occupied(id)),
+            HyprEvent::HyprsplitChanged {
+                monitor,
+                slot,
+                active_global,
+                ..
+            } if self.monitor_name.as_deref() == Some(monitor.as_str())
+                && self.monitor_id == *slot
+                && *active_global > 0 =>
+            {
+                self.activate(*active_global)
+            }
+            _ => false,
+        }
+    }
+
+    fn handle_monitor_focused(&mut self, monitor: &str, workspace: &str) -> bool {
+        if self
+            .monitor_name
+            .as_deref()
+            .is_some_and(|name| name != monitor)
+        {
+            return false;
+        }
+        workspace
+            .trim()
+            .parse::<u32>()
+            .is_ok_and(|id| self.activate(id))
     }
 }
 
 impl Module for Workspaces {
     fn update(&mut self, message: &Message) -> bool {
         match message {
-            Message::Hyprland(HyprEvent::WorkspaceActivated(id)) => self.activate(*id),
-            Message::Hyprland(HyprEvent::MonitorFocused { monitor, workspace }) => {
-                if self
-                    .monitor_name
-                    .as_deref()
-                    .is_some_and(|name| name != monitor)
-                {
-                    return false;
-                }
-                workspace
-                    .trim()
-                    .parse::<u32>()
-                    .is_ok_and(|id| self.activate(id))
-            }
-            Message::Hyprland(HyprEvent::WorkspaceDestroyed(id)) => self.clear_occupied(*id),
-            Message::Hyprland(HyprEvent::WindowOpened { workspace, .. }) => workspace
-                .trim()
-                .parse::<u32>()
-                .is_ok_and(|id| self.mark_occupied(id)),
+            Message::Hyprland(ev) => self.handle_hypr_event(ev),
             Message::WorkspacesOccupied(occupied) => self.set_occupied(occupied),
+            Message::HyprsplitMonitorSynced { count, monitor }
+                if self.monitor_name.as_deref() == Some(monitor.name.as_str()) =>
+            {
+                self.sync_hyprsplit_monitor(*count, monitor)
+            }
             Message::MonitorBarSynced {
                 monitor_name,
                 monitor_id,
@@ -206,37 +213,11 @@ impl Module for Workspaces {
             let raw_id = base + offset;
             let active_target = if raw_id == self.active_raw { 1.0 } else { 0.0 };
             let occupied_target = if self.is_occupied(raw_id) { 1.0 } else { 0.0 };
-            sync_slot(anim, raw_id, active_target, occupied_target, immediate);
+            sync::sync_slot(anim, raw_id, active_target, occupied_target, immediate);
         }
     }
 
     fn view(&self, ctx: &ViewContext<'_>) -> Element<'_, Message> {
         view::render_workspaces(self, ctx)
     }
-}
-
-fn sync_slot(
-    anim: &mut Animator,
-    raw_id: u32,
-    active_target: f32,
-    occupied_target: f32,
-    immediate: bool,
-) {
-    if immediate {
-        anim.set_immediate(AnimId::WorkspaceActive(raw_id), active_target);
-        anim.set_immediate(AnimId::WorkspaceOccupied(raw_id), occupied_target);
-        return;
-    }
-    anim.set(
-        AnimId::WorkspaceActive(raw_id),
-        active_target,
-        WORKSPACE_ACTIVE_DURATION,
-        Easing::EaseOutCubic,
-    );
-    anim.set(
-        AnimId::WorkspaceOccupied(raw_id),
-        occupied_target,
-        WORKSPACE_OCCUPIED_DURATION,
-        Easing::EaseOutCubic,
-    );
 }

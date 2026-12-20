@@ -35,6 +35,14 @@ impl PillMetrics {
 }
 
 #[derive(Clone, Copy)]
+struct PillSlot {
+    raw_id: u32,
+    display_num: u32,
+    is_active: bool,
+    is_urgent: bool,
+}
+
+#[derive(Clone, Copy)]
 struct PillPalette {
     accent: Color,
     full_fg: Color,
@@ -43,6 +51,8 @@ struct PillPalette {
     empty_fg: Color,
     occupied_bg: Color,
     occupied_border: Color,
+    urgent_bg: Color,
+    urgent_border: Color,
     hover_bg: Color,
 }
 
@@ -56,6 +66,7 @@ impl PillPalette {
             a: 1.0,
             ..ui::iced_color(theme.muted)
         };
+        let danger = Color::from_rgb(0.953, 0.545, 0.659);
         let full_fg = ui::iced_color(theme.foreground.with_opacity(theme.opacity.foreground));
         Self {
             accent,
@@ -65,6 +76,8 @@ impl PillPalette {
             empty_fg: ui::fade(full_fg, 0.45),
             occupied_bg: ui::fade(mix(muted, accent, 0.28), 0.85),
             occupied_border: ui::fade(accent, 0.42),
+            urgent_bg: ui::fade(danger, 0.34),
+            urgent_border: ui::fade(danger, 0.85),
             hover_bg: ui::fade(accent, 0.40),
         }
     }
@@ -83,12 +96,15 @@ pub(super) fn render_workspaces<'a>(
 
     for offset in 0..ws.workspaces_per_monitor {
         let raw_id = base + offset;
-        let display_num = ws.to_display_num(raw_id);
-        let is_active = raw_id == ws.active_raw;
-        items = items.push(workspace_pill(
+        let slot = PillSlot {
             raw_id,
-            display_num,
-            is_active,
+            display_num: ws.to_display_num(raw_id),
+            is_active: raw_id == ws.active_raw,
+            is_urgent: ws.is_urgent(raw_id),
+        };
+        items = items.push(workspace_pill(
+            ws,
+            slot,
             ctx.anim,
             ctx.bar_idx,
             metrics,
@@ -99,28 +115,33 @@ pub(super) fn render_workspaces<'a>(
 }
 
 fn workspace_pill<'a>(
-    raw_id: u32,
-    display_num: u32,
-    is_active: bool,
+    ws: &Workspaces,
+    slot: PillSlot,
     anim: &Animator,
     bar_idx: usize,
     m: PillMetrics,
     p: PillPalette,
 ) -> Element<'a, Message> {
-    let act = anim.value(AnimId::WorkspaceActive(raw_id));
-    let occ = anim.value(AnimId::WorkspaceOccupied(raw_id));
-    let (bg, fg) = pill_colors(p, act, occ, anim.hover(HoverId::Workspace(raw_id)));
-    let border = pill_border(p.occupied_border, m.radius, act, occ);
-    let label = pill_label(display_num, is_active, m.font_size, fg);
+    let act = anim.value(AnimId::WorkspaceActive(slot.raw_id));
+    let occ = anim.value(AnimId::WorkspaceOccupied(slot.raw_id));
+    let hover = anim.hover(HoverId::Workspace(slot.raw_id));
+    let (bg, fg) = pill_colors(p, act, occ, hover, slot.is_urgent);
+    let border = pill_border(p, m.radius, act, occ, slot.is_urgent);
+    let label = pill_label(slot.display_num, slot.is_active, m.font_size, fg);
     let style = pill_button_style(bg, fg, border);
 
     let pill = button(label)
         .padding(0)
         .width(Length::Fixed(m.size + m.expand_px * act))
         .height(Length::Fixed(m.size))
-        .on_press(Message::WorkspaceClicked(raw_id))
+        .on_press(Message::WorkspaceClicked {
+            monitor: ws.monitor_name.clone(),
+            local: slot.display_num,
+            raw_id: slot.raw_id,
+            use_hyprsplit: ws.hyprsplit_active,
+        })
         .style(move |_theme, _status| style);
-    bar_hoverable(pill, bar_idx, HoverId::Workspace(raw_id))
+    bar_hoverable(pill, bar_idx, HoverId::Workspace(slot.raw_id))
 }
 
 fn pill_button_style(bg: Color, fg: Color, border: Border) -> button::Style {
@@ -137,11 +158,20 @@ fn pill_colors(
     active_t: f32,
     occupied_t: f32,
     hover_t: f32,
+    is_urgent: bool,
 ) -> (Color, Color) {
-    let unfocused_bg = mix(palette.empty_bg, palette.occupied_bg, occupied_t);
-    let unfocused_fg = mix(palette.empty_fg, palette.full_fg, occupied_t);
-    let unfocused_bg = mix(unfocused_bg, palette.hover_bg, hover_t);
-    let unfocused_fg = mix(unfocused_fg, palette.full_fg, hover_t);
+    let base_bg = if is_urgent {
+        palette.urgent_bg
+    } else {
+        mix(palette.empty_bg, palette.occupied_bg, occupied_t)
+    };
+    let base_fg = if is_urgent {
+        palette.full_fg
+    } else {
+        mix(palette.empty_fg, palette.full_fg, occupied_t)
+    };
+    let unfocused_bg = mix(base_bg, palette.hover_bg, hover_t);
+    let unfocused_fg = mix(base_fg, palette.full_fg, hover_t);
     let active_bg = mix(palette.accent, Color::WHITE, 0.14 * hover_t);
 
     (
@@ -150,11 +180,21 @@ fn pill_colors(
     )
 }
 
-fn pill_border(occupied_border: Color, radius: f32, active_t: f32, occupied_t: f32) -> Border {
-    let ring_alpha = occupied_t * (1.0 - active_t);
-    if ring_alpha > 0.01 {
+fn pill_border(
+    palette: PillPalette,
+    radius: f32,
+    active_t: f32,
+    occupied_t: f32,
+    is_urgent: bool,
+) -> Border {
+    let (color, alpha) = if is_urgent {
+        (palette.urgent_border, 1.0 - active_t)
+    } else {
+        (palette.occupied_border, occupied_t * (1.0 - active_t))
+    };
+    if alpha > 0.01 {
         Border {
-            color: ui::fade(occupied_border, ring_alpha),
+            color: ui::fade(color, alpha),
             width: 1.0,
             radius: radius.into(),
         }
