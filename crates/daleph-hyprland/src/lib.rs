@@ -1,8 +1,14 @@
 mod event;
+mod hyprsplit;
 mod monitors;
 mod socket;
 
 pub use event::Event;
+pub use hyprsplit::{
+    dispatch_split_workspace, dispatch_workspace_for_monitor, get_hyprsplit_state,
+    get_hyprsplit_state_sync, parse_hyprsplit_state, HyprsplitMonitor, HyprsplitState,
+    HyprsplitWorkspace,
+};
 pub use monitors::{
     get_active_workspace_for_monitor, get_connected_monitors, get_focused_monitor_refresh_rate,
     get_monitor_refresh_rate, get_monitor_snapshots_sync, get_monitors, get_monitors_sync,
@@ -84,7 +90,7 @@ pub(crate) async fn request(req: &str) -> std::io::Result<String> {
     Ok(response)
 }
 
-async fn run_dispatch(argument: &str) -> std::io::Result<()> {
+pub(crate) async fn run_dispatch(argument: &str) -> std::io::Result<()> {
     let reply = request(&format!("/dispatch {argument}")).await?;
     match reply.trim() {
         "ok" => Ok(()),

@@ -29,6 +29,13 @@ pub enum Event {
         address: String,
         workspace: String,
     },
+    HyprsplitChanged {
+        reason: String,
+        monitor: String,
+        slot: u32,
+        active_local: u32,
+        active_global: u32,
+    },
     Other {
         name: String,
         payload: String,
@@ -55,6 +62,7 @@ impl Event {
             }),
             "movewindow" | "movewindowv2" => Some(parse_window_moved(payload)),
             "moveworkspace" | "moveworkspacev2" => parse_workspace_moved(name, payload),
+            "hyprsplit" => parse_hyprsplit_changed(payload),
             _ => parse_monitor_or_other_event(name, payload),
         }
     }
@@ -133,6 +141,17 @@ fn parse_workspace_moved(name: &str, payload: &str) -> Option<Event> {
     Some(Event::WorkspaceMoved { workspace, monitor })
 }
 
+fn parse_hyprsplit_changed(payload: &str) -> Option<Event> {
+    let mut parts = payload.splitn(5, ',');
+    Some(Event::HyprsplitChanged {
+        reason: parts.next()?.trim().to_string(),
+        monitor: parts.next()?.trim().to_string(),
+        slot: parts.next()?.trim().parse().ok()?,
+        active_local: parts.next()?.trim().parse().ok()?,
+        active_global: parts.next()?.trim().parse().ok()?,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,5 +215,16 @@ mod tests {
                 monitor: "HDMI-A-1".into()
             })
         );
+        assert_eq!(
+            Event::parse_line("hyprsplit>>workspace_active,DP-1,1,2,7"),
+            Some(Event::HyprsplitChanged {
+                reason: "workspace_active".into(),
+                monitor: "DP-1".into(),
+                slot: 1,
+                active_local: 2,
+                active_global: 7
+            })
+        );
+        assert_eq!(Event::parse_line("hyprsplit>>bad"), None);
     }
 }

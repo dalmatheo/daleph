@@ -57,6 +57,7 @@ pub fn is_bar_event(name: &str) -> bool {
             | "monitoraddedv2"
             | "monitorremoved"
             | "monitorremovedv2"
+            | "hyprsplit"
     )
 }
 
@@ -128,4 +129,14 @@ fn parse_accepted_event(line: &str, accept: fn(&str) -> bool) -> Option<Event> {
     let trimmed = line.trim();
     let (name, _) = trimmed.split_once(">>")?;
     accept(name).then(|| Event::parse_line(trimmed)).flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_hyprsplit_as_bar_event() {
+        assert!(is_bar_event("hyprsplit"));
+    }
 }
