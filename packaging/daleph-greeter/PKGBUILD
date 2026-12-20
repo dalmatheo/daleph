@@ -1,5 +1,5 @@
 pkgname=daleph-greeter
-pkgver=0.0.3
+pkgver=0.0.4
 pkgrel=1
 pkgdesc="Daleph themed Wayland greeter for greetd with keyboard layout and background controls"
 arch=('x86_64')

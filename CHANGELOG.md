@@ -1,3 +1,11 @@
+## v0.0.4 - 2026-12-20
+
+- Integrated `hyprsplit-rs` split workspaces into `daleph-hyprland` and `daleph-bar` (auto-detected in `workspaces` with `hyprsplit` module alias and urgency styling)
+- Added Caps Lock and Num Lock indicators, PAM fingerprint authentication, per-user last-session memory, failed-attempt cooldown, and password zeroization to `daleph-greeter`
+- Updated `Cargo.lock` dependencies for RustSec advisories and enabled automatic AUR publishing on release publication
+
+___
+
 ## v0.0.3 - 2026-12-06
 
 - Added `daleph-greeter` Wayland greeter for `greetd` with theme support, background image/directory cycling, and locale/TTY keyboard layout detection & switching

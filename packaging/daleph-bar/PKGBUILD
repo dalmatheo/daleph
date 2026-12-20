@@ -1,5 +1,5 @@
 pkgname=daleph-bar
-pkgver=0.0.3
+pkgver=0.0.4
 pkgrel=1
 pkgdesc="Daleph Wayland/Hyprland status bar, Control Center, and native notification daemon"
 arch=('x86_64')
