@@ -1,8 +1,9 @@
 use super::bar::BarState;
+use super::hyprsplit::{sync_bar_with_hyprsplit, sync_existing_bar};
 use super::state::App;
 use super::Message;
 use crate::config::BarConfig;
-use daleph_hyprland::MonitorSnapshot;
+use daleph_hyprland::{HyprsplitState, MonitorSnapshot};
 use iced::Task;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -73,9 +74,12 @@ impl App {
                 tokio::join!(
                     daleph_hyprland::get_monitors(),
                     daleph_hyprland::get_occupied_workspaces(),
+                    daleph_hyprland::get_hyprsplit_state(),
                 )
             },
-            |(monitors, occupied)| Message::MonitorsSynced(monitors, occupied),
+            |(monitors, occupied, hyprsplit)| {
+                Message::MonitorsSynced(monitors, occupied, hyprsplit)
+            },
         )
     }
 
@@ -83,11 +87,19 @@ impl App {
         &mut self,
         monitors: Vec<MonitorSnapshot>,
         occupied: HashSet<u32>,
+        hyprsplit: Option<HyprsplitState>,
     ) -> Task<Message> {
         self.frame_interval = effective_frame_interval(&self.config, &monitors);
+        self.hyprsplit_active = hyprsplit.is_some();
         if let Some(target) = self.config.monitor.clone() {
             if let Some(m) = monitors.into_iter().find(|m| m.name == target) {
-                sync_single_bar(&mut self.bars, &m, m.id, &occupied);
+                sync_single_bar(
+                    &mut self.bars,
+                    &m,
+                    &occupied,
+                    hyprsplit.as_ref(),
+                    &self.config,
+                );
             }
             return Task::none();
         }
@@ -96,23 +108,23 @@ impl App {
             self.config.workspaces_per_monitor,
             self.config.split_workspaces,
         );
-        self.reconcile_bars(slots, &occupied)
+        self.reconcile_bars(slots, &occupied, hyprsplit.as_ref())
     }
 
     fn reconcile_bars(
         &mut self,
         slots: Vec<(MonitorSnapshot, u32)>,
         occupied: &HashSet<u32>,
+        hyprsplit: Option<&HyprsplitState>,
     ) -> Task<Message> {
         let popup_mon = self
             .popup_bar
             .and_then(|idx| self.bars.get(idx)?.monitor_name.clone());
         let mut by_name = drain_bars_by_name(&mut self.bars);
-
         self.bars = if slots.is_empty() {
             vec![take_or_fallback(by_name, &self.config)]
         } else {
-            rebuild_bar_list(&mut by_name, slots, occupied, &self.config)
+            rebuild_bar_list(&mut by_name, slots, occupied, hyprsplit, &self.config)
         };
         self.remap_popup_after_reconcile(popup_mon)
     }
@@ -139,8 +151,9 @@ impl App {
 fn sync_single_bar(
     bars: &mut [BarState],
     mon: &MonitorSnapshot,
-    slot: u32,
     occupied: &HashSet<u32>,
+    hyprsplit: Option<&HyprsplitState>,
+    config: &BarConfig,
 ) {
     let Some(bar) = bars
         .iter_mut()
@@ -148,7 +161,12 @@ fn sync_single_bar(
     else {
         return;
     };
-    sync_existing_bar(bar, mon, slot, occupied);
+    if let Some((count, hm)) = hyprsplit.and_then(|hs| hs.monitor(&mon.name).map(|m| (hs.count, m)))
+    {
+        sync_bar_with_hyprsplit(bar, count, hm);
+    } else {
+        sync_existing_bar(bar, mon, mon.id, occupied, config);
+    }
 }
 
 fn drain_bars_by_name(bars: &mut Vec<BarState>) -> HashMap<String, BarState> {
@@ -171,47 +189,40 @@ fn rebuild_bar_list(
     by_name: &mut HashMap<String, BarState>,
     slots: Vec<(MonitorSnapshot, u32)>,
     occupied: &HashSet<u32>,
+    hyprsplit: Option<&HyprsplitState>,
     config: &BarConfig,
 ) -> Vec<BarState> {
-    let mut next = Vec::with_capacity(slots.len());
-    for (mon, slot) in slots {
-        let bar = match by_name.remove(&mon.name) {
-            Some(mut existing) => {
-                sync_existing_bar(&mut existing, &mon, slot, occupied);
-                existing
-            }
-            None => BarState::new_with_state(
-                slot,
-                Some(mon.name),
-                Some(mon.active_workspace),
-                occupied,
-                config,
-            ),
-        };
-        next.push(bar);
-    }
-    next
+    slots
+        .into_iter()
+        .map(|(mon, slot)| rebuild_one_bar(by_name, mon, slot, occupied, hyprsplit, config))
+        .collect()
 }
 
-fn sync_existing_bar(
-    bar: &mut BarState,
-    mon: &MonitorSnapshot,
+fn rebuild_one_bar(
+    by_name: &mut HashMap<String, BarState>,
+    mon: MonitorSnapshot,
     slot: u32,
     occupied: &HashSet<u32>,
-) {
-    let slot_changed = bar.monitor_id != slot;
-    bar.monitor_id = slot;
-    if slot_changed {
-        bar.anim.clear_workspaces();
-    }
-    let msg = Message::MonitorBarSynced {
-        monitor_name: mon.name.clone(),
-        monitor_id: slot,
-        active_workspace: mon.active_workspace,
-        occupied: occupied.clone(),
-    };
-    bar.dispatch(&msg);
-    if slot_changed {
-        bar.sync_all_animations(true);
+    hyprsplit: Option<&HyprsplitState>,
+    config: &BarConfig,
+) -> BarState {
+    let hs_mon = hyprsplit.and_then(|hs| hs.monitor(&mon.name).map(|hm| (hs.count, hm)));
+    match (by_name.remove(&mon.name), hs_mon) {
+        (Some(mut existing), Some((count, hm))) => {
+            sync_bar_with_hyprsplit(&mut existing, count, hm);
+            existing
+        }
+        (Some(mut existing), None) => {
+            sync_existing_bar(&mut existing, &mon, slot, occupied, config);
+            existing
+        }
+        (None, Some((count, hm))) => BarState::new_with_hyprsplit(mon.name, count, hm, config),
+        (None, None) => BarState::new_with_state(
+            slot,
+            Some(mon.name),
+            Some(mon.active_workspace),
+            occupied,
+            config,
+        ),
     }
 }

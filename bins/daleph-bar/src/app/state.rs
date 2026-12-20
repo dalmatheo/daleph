@@ -55,6 +55,9 @@ pub struct App {
     pub(super) system: SystemState,
     pub(super) occupancy_in_flight: bool,
     pub(super) occupancy_pending: bool,
+    pub(super) hyprsplit_active: bool,
+    pub(super) hyprsplit_in_flight: bool,
+    pub(super) hyprsplit_pending: bool,
     pub(super) frame_interval: Duration,
 }
 
@@ -65,7 +68,9 @@ impl App {
         config_path: Option<PathBuf>,
     ) -> Self {
         let monitors = daleph_hyprland::get_monitor_snapshots_sync();
-        let bars = init_bars(&config, &monitors);
+        let hyprsplit = daleph_hyprland::get_hyprsplit_state_sync();
+        let hyprsplit_active = hyprsplit.is_some();
+        let bars = init_bars(&config, &monitors, hyprsplit.as_ref());
         let frame_interval = effective_frame_interval(&config, &monitors);
         daleph_system::notifications::set_default_timeout_ms(config.notification_timeout_ms);
 
@@ -84,6 +89,9 @@ impl App {
             system: SystemState::default(),
             occupancy_in_flight: false,
             occupancy_pending: false,
+            hyprsplit_active,
+            hyprsplit_in_flight: false,
+            hyprsplit_pending: false,
             frame_interval,
         }
     }
@@ -161,28 +169,54 @@ pub(super) fn frame_interval_for_monitor(monitor: Option<&str>) -> Duration {
     Duration::from_secs_f64(1.0 / hz as f64)
 }
 
-fn init_bars(config: &BarConfig, monitors: &[daleph_hyprland::MonitorSnapshot]) -> Vec<BarState> {
+fn init_bars(
+    config: &BarConfig,
+    monitors: &[daleph_hyprland::MonitorSnapshot],
+    hyprsplit: Option<&daleph_hyprland::HyprsplitState>,
+) -> Vec<BarState> {
     if let Some(mon) = &config.monitor {
+        if let Some(hm) = hyprsplit.and_then(|hs| hs.monitor(mon).map(|m| (hs.count, m))) {
+            return vec![BarState::new_with_hyprsplit(
+                mon.clone(),
+                hm.0,
+                hm.1,
+                config,
+            )];
+        }
         return vec![BarState::new(config.monitor_id, Some(mon.clone()), config)];
     }
     if monitors.is_empty() {
         return vec![BarState::new(0, Some("default".to_string()), config)];
     }
     let occupied = daleph_hyprland::get_occupied_workspaces_sync();
-    resolve_monitor_slots(
+    let slots = resolve_monitor_slots(
         monitors,
         config.workspaces_per_monitor,
         config.split_workspaces,
-    )
-    .into_iter()
-    .map(|(m, slot)| {
+    );
+    slots
+        .into_iter()
+        .map(|(m, slot)| build_initial_bar(m, slot, &occupied, hyprsplit, config))
+        .collect()
+}
+
+fn build_initial_bar(
+    m: daleph_hyprland::MonitorSnapshot,
+    slot: u32,
+    occupied: &HashSet<u32>,
+    hyprsplit: Option<&daleph_hyprland::HyprsplitState>,
+    config: &BarConfig,
+) -> BarState {
+    if let Some((count, hm)) = hyprsplit.and_then(|hs| hs.monitor(&m.name).map(|hm| (hs.count, hm)))
+    {
+        BarState::new_with_hyprsplit(m.name, count, hm, config)
+    } else {
         BarState::new_with_state(
             slot,
             Some(m.name),
             Some(m.active_workspace),
-            &occupied,
+            occupied,
             config,
         )
-    })
-    .collect()
+    }
 }

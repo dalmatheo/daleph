@@ -2,7 +2,7 @@ use super::monitors::resolve_monitor_slots;
 use super::state::{Popup, PopupContent};
 use super::{App, Message};
 use crate::config::BarConfig;
-use daleph_hyprland::MonitorSnapshot;
+use daleph_hyprland::{HyprsplitMonitor, HyprsplitState, HyprsplitWorkspace, MonitorSnapshot};
 use daleph_theme::ThemeConfig;
 use daleph_tray::{Icon, Item, ItemUpdate, MenuEntry, MenuKind, Status, TrayEvent};
 use std::collections::HashSet;
@@ -131,6 +131,7 @@ fn monitor_hotplug_reconciles_bars_and_popup_ownership() {
     let _ = app.update(Message::MonitorsSynced(
         vec![snap("eDP-1", 0, 1, 144.0)],
         HashSet::from([1]),
+        None,
     ));
     assert_eq!(app.bars.len(), 1);
     app.bars[0].window_id.set(Some(edp_win));
@@ -140,6 +141,7 @@ fn monitor_hotplug_reconciles_bars_and_popup_ownership() {
     let _ = app.update(Message::MonitorsSynced(
         vec![snap("eDP-1", 0, 1, 144.0), snap("HDMI-A-1", 1, 6, 60.0)],
         HashSet::from([1, 6]),
+        None,
     ));
     assert_eq!(app.bars.len(), 2);
     assert_eq!(app.bars[0].window_id.get(), Some(edp_win));
@@ -150,12 +152,14 @@ fn monitor_hotplug_reconciles_bars_and_popup_ownership() {
     let _ = app.update(Message::MonitorsSynced(
         vec![snap("HDMI-A-1", 1, 6, 60.0), snap("eDP-1", 0, 1, 144.0)],
         HashSet::from([1, 6]),
+        None,
     ));
     assert_eq!(app.popup_bar, Some(1));
 
     let _ = app.update(Message::MonitorsSynced(
         vec![snap("HDMI-A-1", 1, 6, 60.0)],
         HashSet::from([6]),
+        None,
     ));
     assert_eq!(app.bars.len(), 1);
     assert_eq!(app.bars[0].monitor_name.as_deref(), Some("HDMI-A-1"));
@@ -170,6 +174,7 @@ fn transient_popup_never_binds_to_bar_while_opening_or_closing() {
     let _ = app.update(Message::MonitorsSynced(
         vec![snap("eDP-1", 0, 1, 144.0), snap("HDMI-A-1", 1, 6, 60.0)],
         HashSet::from([1, 6]),
+        None,
     ));
     app.bars[0].window_id.set(Some(iced::window::Id::unique()));
 
@@ -187,4 +192,57 @@ fn transient_popup_never_binds_to_bar_while_opening_or_closing() {
 
     app.remove_id(popup_id);
     assert!(!app.closing_windows.contains(&popup_id));
+}
+
+#[test]
+fn hyprsplit_module_alias_and_sync_update_bar_slots() {
+    let cfg = BarConfig {
+        left: vec!["hyprsplit".into()],
+        monitor: None,
+        ..Default::default()
+    };
+    let mut app = App::boot_with_config(ThemeConfig::fallback(), cfg, None);
+
+    let hs = HyprsplitState {
+        version: 1,
+        count: 4,
+        focused_monitor: "HDMI-A-1".into(),
+        monitors: vec![HyprsplitMonitor {
+            id: 1,
+            slot: 2,
+            name: "HDMI-A-1".into(),
+            focused: true,
+            range_start: 9,
+            range_end: 12,
+            active_local: 2,
+            active_global: 10,
+            workspaces: vec![HyprsplitWorkspace {
+                local: 2,
+                global: 10,
+                windows: 1,
+                active: true,
+                occupied: true,
+                urgent: false,
+                persistent: true,
+            }],
+        }],
+    };
+
+    let _ = app.update(Message::MonitorsSynced(
+        vec![snap("HDMI-A-1", 1, 10, 60.0)],
+        HashSet::from([10]),
+        Some(hs.clone()),
+    ));
+    assert!(app.hyprsplit_active);
+    assert_eq!(app.bars.len(), 1);
+    assert_eq!(app.bars[0].left.len(), 1);
+    assert_eq!(app.bars[0].monitor_id, 2);
+    assert_eq!(app.bars[0].workspaces_count, 4);
+
+    let mut updated = hs;
+    updated.count = 6;
+    updated.monitors[0].slot = 0;
+    let _ = app.update(Message::HyprsplitSynced(Some(updated)));
+    assert_eq!(app.bars[0].monitor_id, 0);
+    assert_eq!(app.bars[0].workspaces_count, 6);
 }

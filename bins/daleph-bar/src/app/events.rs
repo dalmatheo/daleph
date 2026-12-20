@@ -17,6 +17,8 @@ impl App {
         let mut tasks = vec![close, trim, sync_timeout];
         if self.config.monitor.is_none() {
             tasks.push(self.request_monitors_refresh());
+        } else {
+            tasks.push(self.request_hyprsplit_refresh());
         }
         Task::batch(tasks)
     }
@@ -112,7 +114,11 @@ impl App {
         if matches!(ev, HyprEvent::WorkspaceActivated(_)) {
             tasks.push(self.close_popup());
         }
-        if is_occupancy_event(ev) {
+        if let HyprEvent::HyprsplitChanged { reason, .. } = ev {
+            self.handle_hyprsplit_event(reason, tasks);
+            return;
+        }
+        if is_occupancy_event(ev) && !self.hyprsplit_active {
             tasks.push(self.request_occupancy_refresh());
         }
         if matches!(
@@ -123,6 +129,20 @@ impl App {
             tasks.push(Task::perform(sleep_ms(300), |_| Message::RefreshMonitors));
         } else if matches!(ev, HyprEvent::WorkspaceMoved { .. }) {
             tasks.push(self.request_monitors_refresh());
+        }
+    }
+
+    fn handle_hyprsplit_event(&mut self, reason: &str, tasks: &mut Vec<Task<Message>>) {
+        if matches!(
+            reason,
+            "workspace_active" | "split-workspace" | "split-cycleworkspaces"
+        ) {
+            tasks.push(self.close_popup());
+        }
+        if matches!(reason, "monitor_added" | "monitor_removed") {
+            tasks.push(self.request_monitors_refresh());
+        } else {
+            tasks.push(self.request_hyprsplit_refresh());
         }
     }
 

@@ -1,6 +1,7 @@
 mod bar;
 mod calendar;
 mod events;
+mod hyprsplit;
 mod messages;
 mod monitors;
 mod popup;
@@ -25,7 +26,12 @@ impl App {
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::ReloadRequested => self.handle_reload(),
-            Message::WorkspaceClicked(id) => dispatch_workspace(id),
+            Message::WorkspaceClicked {
+                monitor,
+                local,
+                raw_id,
+                use_hyprsplit,
+            } => dispatch_workspace(monitor, local, raw_id, use_hyprsplit),
             Message::ToggleCalendar(_)
             | Message::CalendarPrevious
             | Message::CalendarNext
@@ -55,7 +61,8 @@ impl App {
             Message::ToastReady(id) => self.mark_toast_ready(id),
             Message::WorkspacesOccupied(occ) => self.handle_workspaces_occupied(occ),
             Message::RefreshMonitors => self.request_monitors_refresh(),
-            Message::MonitorsSynced(mons, occ) => self.handle_monitors_synced(mons, occ),
+            Message::MonitorsSynced(mons, occ, hs) => self.handle_monitors_synced(mons, occ, hs),
+            Message::HyprsplitSynced(hs) => self.handle_hyprsplit_synced(hs),
             Message::TrimMemory => self.handle_trim(),
             Message::Noop => Task::none(),
             other => self.handle_module_event(other),
@@ -101,13 +108,29 @@ impl App {
     }
 }
 
-fn dispatch_workspace(id: u32) -> Task<Message> {
-    Task::perform(daleph_hyprland::dispatch_workspace(id), |result| {
-        if let Err(err) = result {
-            eprintln!("daleph-bar: could not switch workspace ({err})");
-        }
-        Message::Noop
-    })
+fn dispatch_workspace(
+    monitor: Option<String>,
+    local: u32,
+    raw_id: u32,
+    use_hyprsplit: bool,
+) -> Task<Message> {
+    Task::perform(
+        async move {
+            daleph_hyprland::dispatch_workspace_for_monitor(
+                monitor.as_deref(),
+                local,
+                raw_id,
+                use_hyprsplit,
+            )
+            .await
+        },
+        |result| {
+            if let Err(err) = result {
+                eprintln!("daleph-bar: could not switch workspace ({err})");
+            }
+            Message::Noop
+        },
+    )
 }
 
 pub(super) async fn sleep_ms(millis: u64) {
