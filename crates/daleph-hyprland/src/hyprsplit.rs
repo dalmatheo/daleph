@@ -56,7 +56,14 @@ pub async fn get_hyprsplit_state() -> Option<HyprsplitState> {
 }
 
 pub async fn dispatch_split_workspace(monitor: &str, local: u32) -> std::io::Result<()> {
-    crate::run_dispatch(&format!("split-workspace monitor:{monitor}:{local}")).await
+    let reply = crate::request(&format!(
+        "hyprsplit dispatch workspace monitor:{monitor}:{local}"
+    ))
+    .await?;
+    match reply.trim() {
+        "ok" => Ok(()),
+        other => Err(std::io::Error::other(format!("hyprsplit: {other}"))),
+    }
 }
 
 pub async fn dispatch_workspace_for_monitor(
