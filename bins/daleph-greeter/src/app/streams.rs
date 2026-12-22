@@ -1,8 +1,8 @@
-use super::messages::{LockKey, Message, ShortcutAction};
+use super::messages::{Message, ShortcutAction};
 use super::state::GreeterApp;
 use daleph_greeter_core::{decode_background_rgba, read_lock_indicators};
 use iced::keyboard::{self, key::Named, Key};
-use iced::{Subscription, Task};
+use iced::{event, window, Event, Subscription, Task};
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -10,7 +10,7 @@ impl GreeterApp {
     pub fn subscription(&self) -> Subscription<Message> {
         let mut subs = vec![
             Subscription::run(minute_stream),
-            keyboard::on_key_press(map_key_shortcut),
+            event::listen_with(map_window_event),
         ];
         if self.lockout_until.is_some() {
             subs.push(Subscription::run(lockout_tick_stream));
@@ -58,10 +58,22 @@ pub(super) fn spawn_lock_poll() -> Task<Message> {
     )
 }
 
-pub(super) fn map_key_shortcut(key: Key, _mods: keyboard::Modifiers) -> Option<Message> {
+pub(super) fn map_window_event(
+    ev: Event,
+    _status: event::Status,
+    _id: window::Id,
+) -> Option<Message> {
+    match ev {
+        Event::Keyboard(keyboard::Event::ModifiersChanged(_)) => Some(Message::SyncLocks),
+        Event::Window(window::Event::Focused) => Some(Message::SyncLocks),
+        Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) => map_key_shortcut(key),
+        _ => None,
+    }
+}
+
+pub(super) fn map_key_shortcut(key: Key) -> Option<Message> {
     match key {
-        Key::Named(Named::CapsLock) => Some(Message::LockKeyToggled(LockKey::Caps)),
-        Key::Named(Named::NumLock) => Some(Message::LockKeyToggled(LockKey::Num)),
+        Key::Named(Named::CapsLock | Named::NumLock) => Some(Message::SyncLocks),
         Key::Named(Named::F2) => Some(Message::Shortcut(ShortcutAction::CycleLayout)),
         Key::Named(Named::F3) => Some(Message::Shortcut(ShortcutAction::CycleSession)),
         Key::Named(Named::F4) => Some(Message::Shortcut(ShortcutAction::Fingerprint)),

@@ -12,18 +12,12 @@ pub enum ShortcutAction {
     Escape,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LockKey {
-    Caps,
-    Num,
-}
-
 #[to_layer_message(multi)]
 #[derive(Debug, Clone)]
 pub enum Message {
     Tick,
     LockoutTick,
-    LockKeyToggled(LockKey),
+    SyncLocks,
     LockIndicatorsSynced(LockIndicators),
     UsernameChanged(String),
     SelectUser(String),

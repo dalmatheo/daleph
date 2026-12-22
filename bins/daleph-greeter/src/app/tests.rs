@@ -1,7 +1,10 @@
 use super::auth::{cooldown_secs_for_failures, AuthEvent, AuthStage};
-use super::messages::{LockKey, Message, ShortcutAction};
+use super::messages::{Message, ShortcutAction};
 use super::state::{BootArgs, GreeterApp};
+use super::streams::map_window_event;
 use daleph_greeter_core::{LockIndicators, PowerAction, SessionEntry, SessionType};
+use iced::keyboard::{self, key::Named, Key};
+use iced::{event, window, Event};
 
 fn preview_app() -> GreeterApp {
     GreeterApp::init_state(BootArgs {
@@ -120,11 +123,41 @@ fn applies_cooldown_on_repeated_auth_failures_and_resets_on_user_switch() {
 }
 
 #[test]
-fn toggles_lock_indicators_and_streams_fingerprint_prompts() {
+fn syncs_lock_indicators_even_when_captured_and_streams_fingerprint_prompts() {
     let mut app = preview_app();
-    let initial_caps = app.locks.caps_lock;
-    let _ = app.update(Message::LockKeyToggled(LockKey::Caps));
-    assert_eq!(app.locks.caps_lock, !initial_caps);
+    let wid = window::Id::unique();
+    let caps_ev = Event::Keyboard(keyboard::Event::KeyPressed {
+        key: Key::Named(Named::CapsLock),
+        modified_key: Key::Named(Named::CapsLock),
+        physical_key: keyboard::key::Physical::Code(keyboard::key::Code::CapsLock),
+        location: keyboard::Location::Standard,
+        modifiers: keyboard::Modifiers::empty(),
+        text: None,
+    });
+    assert!(matches!(
+        map_window_event(caps_ev, event::Status::Captured, wid),
+        Some(Message::SyncLocks)
+    ));
+    let mod_ev = Event::Keyboard(keyboard::Event::ModifiersChanged(
+        keyboard::Modifiers::empty(),
+    ));
+    assert!(matches!(
+        map_window_event(mod_ev, event::Status::Captured, wid),
+        Some(Message::SyncLocks)
+    ));
+    let f2_ev = Event::Keyboard(keyboard::Event::KeyPressed {
+        key: Key::Named(Named::F2),
+        modified_key: Key::Named(Named::F2),
+        physical_key: keyboard::key::Physical::Code(keyboard::key::Code::F2),
+        location: keyboard::Location::Standard,
+        modifiers: keyboard::Modifiers::empty(),
+        text: None,
+    });
+    assert!(matches!(
+        map_window_event(f2_ev, event::Status::Captured, wid),
+        Some(Message::Shortcut(ShortcutAction::CycleLayout))
+    ));
+    let _ = app.update(Message::SyncLocks);
 
     let synced = LockIndicators {
         caps_lock: true,

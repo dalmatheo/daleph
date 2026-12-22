@@ -1,5 +1,5 @@
 use super::clock::current_clock;
-use super::messages::{LockKey, Message, ShortcutAction};
+use super::messages::{Message, ShortcutAction};
 use super::state::GreeterApp;
 use super::streams::{spawn_decode_bg, spawn_lock_poll};
 use daleph_greeter_core::{run_power_action, switch_hyprland_layout, LockIndicators, PowerAction};
@@ -13,7 +13,7 @@ impl GreeterApp {
         match message {
             Message::Tick => self.on_tick(),
             Message::LockoutTick => self.on_lockout_tick(),
-            Message::LockKeyToggled(k) => self.on_lock_toggled(k),
+            Message::SyncLocks => self.on_sync_locks(),
             Message::LockIndicatorsSynced(locks) => self.on_locks_synced(locks),
             Message::UsernameChanged(v) => self.on_username_changed(v),
             Message::SelectUser(name) => self.on_select_user(name),
@@ -70,10 +70,13 @@ impl GreeterApp {
         text_input::focus(self.ids.password.clone())
     }
 
-    fn on_lock_toggled(&mut self, key: LockKey) -> Task<Message> {
-        match key {
-            LockKey::Caps => self.locks.caps_lock = !self.locks.caps_lock,
-            LockKey::Num => self.locks.num_lock = !self.locks.num_lock,
+    fn on_sync_locks(&mut self) -> Task<Message> {
+        if let Some((caps_lock, num_lock)) = iced_layershell::keyboard_lock_state() {
+            self.locks = LockIndicators {
+                caps_lock,
+                num_lock,
+            };
+            return Task::none();
         }
         spawn_lock_poll()
     }
