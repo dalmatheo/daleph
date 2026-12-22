@@ -69,6 +69,7 @@ Useful commands:
 daleph-bar reload                  # reload bar config without restarting
 daleph-launcher --daemon           # run launcher background daemon
 daleph-greeter --preview           # preview the greeter inside a running session
+sudo daleph-greeter set-wallpaper /path/to/wallpaper.png   # set greeter image or directory (--no-copy, --clear)
 sudo ./config/greetd/daleph-greeter-setup.sh   # install /etc/greetd config and enable greetd.service
 ```
 
