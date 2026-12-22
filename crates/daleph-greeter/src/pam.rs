@@ -3,6 +3,7 @@ use std::fs;
 const PAM_FILES: &[&str] = &[
     "/etc/pam.d/greetd",
     "/etc/pam.d/system-local-login",
+    "/etc/pam.d/system-login",
     "/etc/pam.d/system-auth",
     "/etc/pam.d/login",
 ];

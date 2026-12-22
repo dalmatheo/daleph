@@ -173,7 +173,9 @@ async fn initial_reply(
     pending_input: &mut Option<SecretString>,
 ) -> Result<Response, String> {
     if responding {
-        client.post_auth_secret(pending_input.take()).await
+        client
+            .post_auth_secret(Some(pending_input.take().unwrap_or_default()))
+            .await
     } else {
         client.create_session(username.to_string()).await
     }
