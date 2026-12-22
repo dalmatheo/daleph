@@ -44,6 +44,10 @@ pub fn window_output_name(id: iced_core::window::Id) -> Option<String> {
     output_names().lock().ok()?.get(&id).cloned()
 }
 
+pub fn keyboard_lock_state() -> Option<(bool, bool)> {
+    layershellev::locked_modifiers_state()
+}
+
 pub(crate) fn set_window_output_name(id: iced_core::window::Id, name: String) {
     if let Ok(mut map) = output_names().lock() {
         map.insert(id, name);

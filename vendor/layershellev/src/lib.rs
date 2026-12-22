@@ -119,6 +119,21 @@ pub use waycrate_xkbkeycode::xkb_keyboard;
 mod events;
 mod strtoshape;
 
+use std::sync::atomic::AtomicU32;
+
+static LOCKED_MODS: AtomicU32 = AtomicU32::new(0);
+const LOCKED_MODS_KNOWN: u32 = 1 << 31;
+const XKB_MOD_LOCK: u32 = 1 << 1;
+const XKB_MOD_MOD2: u32 = 1 << 4;
+
+pub fn locked_modifiers_state() -> Option<(bool, bool)> {
+    let raw = LOCKED_MODS.load(Ordering::Relaxed);
+    if raw & LOCKED_MODS_KNOWN == 0 {
+        return None;
+    }
+    Some((raw & XKB_MOD_LOCK != 0, raw & XKB_MOD_MOD2 != 0))
+}
+
 use events::DispatchMessageInner;
 
 pub mod id;
@@ -1343,6 +1358,10 @@ impl<T> Dispatch<wl_keyboard::WlKeyboard, ()> for WindowState<T> {
                 group,
                 ..
             } => {
+                LOCKED_MODS.store(
+                    (mods_locked & !LOCKED_MODS_KNOWN) | LOCKED_MODS_KNOWN,
+                    Ordering::Relaxed,
+                );
                 let xkb_context = &mut keyboard_state.xkb_context;
                 let xkb_state = match xkb_context.state_mut() {
                     Some(state) => state,
