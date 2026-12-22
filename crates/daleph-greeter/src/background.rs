@@ -61,7 +61,10 @@ fn default_system_backgrounds() -> Vec<PathBuf> {
         "/etc/daleph/background",
         "/etc/daleph/background.png",
         "/etc/daleph/background.jpg",
+        "/etc/daleph/background.jpeg",
         "/etc/daleph/background.webp",
+        "/etc/daleph/background.gif",
+        "/etc/daleph/background.bmp",
     ];
     candidates
         .iter()

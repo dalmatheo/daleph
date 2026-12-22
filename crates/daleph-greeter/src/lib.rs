@@ -12,6 +12,7 @@ pub mod state;
 #[cfg(test)]
 mod tests;
 pub mod users;
+pub mod wallpaper;
 
 pub use background::{decode_background_rgba, BackgroundPlan};
 pub use config::GreeterConfig;
@@ -27,3 +28,7 @@ pub use secret::{zeroize_bytes, zeroize_string, SecretString};
 pub use sessions::{build_session_env, scan_sessions, shell_split_exec, SessionEntry, SessionType};
 pub use state::GreeterState;
 pub use users::{load_human_users, parse_passwd, UserEntry};
+pub use wallpaper::{
+    apply_wallpaper, clear_wallpaper, WallpaperError, WallpaperUpdate, SYSTEM_GREETER_CONFIG,
+    SYSTEM_GREETER_DIR,
+};
