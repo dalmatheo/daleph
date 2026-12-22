@@ -1,3 +1,11 @@
+## v0.0.5 - 2026-12-22
+
+- Fixed Caps Lock, Num Lock, and shortcut handling in `daleph-greeter` while text inputs are focused by tracking Wayland `wl_keyboard::Event::Modifiers` lock state in `layershellev`/`iced_layershell` and listening via `event::listen_with`
+- Included `/etc/pam.d/system-login` in `pam_fprintd` auto-detection and sent empty strings instead of `null` for blank interactive PAM prompt replies
+- Added `daleph-greeter set-wallpaper` CLI subcommand (with `--no-copy`, `--clear`, and `--config`) to install greeter-readable images or directories under `/etc/daleph` and update `greeter.jsonc`
+
+___
+
 ## v0.0.4 - 2026-12-20
 
 - Integrated `hyprsplit-rs` split workspaces into `daleph-hyprland` and `daleph-bar` (auto-detected in `workspaces` with `hyprsplit` module alias and urgency styling)
